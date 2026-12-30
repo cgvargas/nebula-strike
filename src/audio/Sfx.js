@@ -26,6 +26,8 @@ export class Sfx {
     events.on('bossDefeated', () => this.bossDefeated());
     events.on('laserOn', () => this.laserBeamOn());
     events.on('laserOff', () => this.laserBeamOff());
+    events.on('ultimateAlert', () => this.ultimateAlert());
+    events.on('ultimateRetreat', () => this.ultimateRetreat());
     this.hum = null;
     this.laserNode = null;
   }
@@ -210,6 +212,28 @@ export class Sfx {
     g.gain.setTargetAtTime(0.0001, t, 0.04);
     nodes.forEach((n) => n.stop(t + 0.25));
     this.laserNode = null;
+  }
+
+  // Som de terror / alarme de alerta para a chegada do Boss Ultimate.
+  ultimateAlert() {
+    // 4 pulsos de sirene grave distorcida + batida cardíaca subgrave opressiva
+    for (let i = 0; i < 4; i++) {
+      const d = i * 0.72;
+      this.tone({ type: 'sawtooth', f0: 520, f1: 190, dur: 0.56, vol: 0.095, cutoff: 1350, delay: d });
+      this.tone({ type: 'square', f0: 260, f1: 95, dur: 0.58, vol: 0.06, cutoff: 820, delay: d });
+      this.tone({ type: 'sine', f0: 92, f1: 30, dur: 0.28, vol: 0.36, delay: d });
+      this.tone({ type: 'sine', f0: 76, f1: 26, dur: 0.24, vol: 0.28, delay: d + 0.22 });
+    }
+    // rugido / estática de terror de fundo
+    this.noise({ dur: 2.8, vol: 0.14, type: 'bandpass', f0: 420, f1: 1600, q: 2.2 });
+    this.tone({ type: 'sawtooth', f0: 58, f1: 42, dur: 2.8, vol: 0.11, cutoff: 260 });
+  }
+
+  // Rugido metálico / energia escapando quando a serpente recua entre as barras de vida.
+  ultimateRetreat() {
+    this.explosion(1.9);
+    this.tone({ type: 'sawtooth', f0: 360, f1: 68, dur: 1.15, vol: 0.11, cutoff: 1600 });
+    this.noise({ dur: 1.1, vol: 0.22, type: 'bandpass', f0: 1800, f1: 320, q: 1.6 });
   }
 
   playerHit() {

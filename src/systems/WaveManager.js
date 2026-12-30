@@ -4,23 +4,30 @@ import { Commander } from '../entities/Commander.js';
 import { Interceptor } from '../entities/Interceptor.js';
 import { Drone } from '../entities/Drone.js';
 import { Boss } from '../entities/Boss.js';
+import { UltimateBoss } from '../entities/UltimateBoss.js';
 import { ChallengingStage } from './ChallengingStage.js';
 
-// Controla ondas: normais, Fase de Bônus (3, 6, 9...) e Bosses (4, 7, 10, 13... — 3 arquétipos).
+// Controla ondas: normais, Fase de Bônus (3, 6, 9...), Bosses (4, 7, 10) e Boss Ultimate (13).
+// O Boss Ultimate alterna 3 barras de vida com o Boss 1 até o gran finale.
 export class WaveManager {
   constructor(world, formation, events) {
     this.world = world; this.formation = formation; this.ev = events;
     this.wave = 0;
     this.state = 'intermission';
     this.stage = null;        // ChallengingStage ativo (fase de bônus)
-    this.boss = null;         // Boss ativo
+    this.boss = null;         // Boss ou UltimateBoss ativo
+    this.ultActive = false;   // true durante todo o confronto Ultimate (serpente + Boss 1)
+    this.ultStage = 0;        // 0, 1 ou 2 (qual barra de vida da serpente)
     this.timer = 1.2;
   }
 
   isChallenging(wave = this.wave) { return wave > 0 && wave % 3 === 0; }
 
-  // Ondas de Boss: firstWave (4), firstWave + interval (7), 10, 13...
+  isUltimateWave(wave = this.wave) { return wave === Config.ultimate.wave; }
+
+  // Ondas de Boss: firstWave (4), 7, 10 (onda 13 é reservada ao Ultimate).
   isBossWave(wave = this.wave) {
+    if (this.isUltimateWave(wave)) return false;
     const B = Config.boss;
     return wave >= B.firstWave && (wave - B.firstWave) % B.interval === 0;
   }
@@ -43,12 +50,39 @@ export class WaveManager {
     };
   }
 
+  // Spawna a serpente Ultimate no estágio atual (0, 1 ou 2) — chamado após o alerta "PERIGO".
+  spawnUltimate(enemies, stage = this.ultStage) {
+    this.ultActive = true;
+    this.ultStage = stage;
+    this.boss = new UltimateBoss(this.world, stage);
+    enemies.push(this.boss);
+    this.state = 'active';
+    this.ev.emit('ultimateSpawn', { wave: this.wave, boss: this.boss, stage });
+  }
+
+  // Spawna o Boss 1 (TITAN MK-IV) como interlúdio entre as barras do Boss Ultimate.
+  spawnUltimateGuard(enemies, cycle = 0) {
+    this.boss = new Boss(Config.boss.defs[0], this.world, cycle);
+    enemies.push(this.boss);
+    this.state = 'active';
+    this.ev.emit('waveStart', { wave: this.wave, challenge: false, boss: this.boss, guard: true });
+  }
+
   update(dt, enemies) {
+    // O fluxo do Boss Ultimate (alerta -> serpente -> recuo -> Boss 1 -> retorno) é conduzido por PlayScene.
+    if (this.state === 'ultimate_alert' || this.state === 'ultimate_finale') return;
     if (this.state === 'intermission') {
       this.timer -= dt;
       if (this.timer <= 0) {
         this.wave++;
         this.stage = null; this.boss = null;
+        if (this.isUltimateWave()) {
+          this.ultActive = true;
+          this.ultStage = 0;
+          this.state = 'ultimate_alert';
+          this.ev.emit('ultimatePrepare', { wave: this.wave, stage: 0 });
+          return;
+        }
         if (this.isChallenging()) {
           this.stage = new ChallengingStage(this.wave);
           this.stage.spawn(this.world, enemies);
@@ -63,6 +97,21 @@ export class WaveManager {
         this.ev.emit('waveStart', { wave: this.wave, challenge: !!this.stage, boss: this.boss });
       }
     } else if (enemies.length === 0) {
+      if (this.ultActive && this.boss && !this.boss.isUltimate) {
+        // O Boss 1 interlúdio morreu -> dispara alerta e traz a serpente na próxima barra!
+        this.boss = null;
+        this.ultStage++;
+        this.state = 'ultimate_alert';
+        this.ev.emit('ultimatePrepare', { wave: this.wave, stage: this.ultStage });
+        return;
+      }
+      if (this.ultActive && this.boss && this.boss.isUltimate && this.boss.retreatDone) {
+        // A serpente recuou -> entra o Boss 1!
+        const stage = this.ultStage;
+        this.boss = null;
+        this.spawnUltimateGuard(enemies, stage);
+        return;
+      }
       this.state = 'intermission';
       if (this.stage) {
         this.timer = Config.challenge.clearDelay;

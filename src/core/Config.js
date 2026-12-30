@@ -79,6 +79,26 @@ export const Config = {
     ],
   },
 
+  // Boss Ultimate (Serpente / Dragão Chinês): surge após os 3 bosses (onda 13).
+  // 3 barras de vida com cores diferentes; ao quebrar cada barra ele sai de cena e entra o Boss 1.
+  // Derrotando a 3ª barra, aparece a tela final / Game Over estilo anos 80.
+  ultimate: {
+    wave: 13,
+    name: 'SHENLONG OMEGA',
+    sub: 'SERPENTE CÓSMICA SUPREMA',
+    segments: 18,
+    segDist: 34,
+    alertDur: 3.1,          // duração do pisca-pisca "PERIGO" + alarme de terror (s)
+    pointsPerStage: 12000,
+    finalBonus: 30000,
+    bodyDamageMul: 0.55,    // acertar o corpo dá menos dano que a cabeça
+    stages: [
+      { hp: 90,  color: '#2dff9a', accent: '#ffd34d', belly: '#b8ffd6', scale: ['#d9ffec', '#198754', '#082919'], speed: 1.0, label: 'ESMERALDA' },
+      { hp: 115, color: '#ffb32a', accent: '#ff4d1a', belly: '#fff0b3', scale: ['#fff3cf', '#c96f12', '#3d1c05'], speed: 1.2, label: 'SOLAR' },
+      { hp: 140, color: '#ff2455', accent: '#c44dff', belly: '#ffd1dc', scale: ['#ffe0e8', '#9c1438', '#290512'], speed: 1.38, label: 'CARMESIM' },
+    ],
+  },
+
   // Laser contínuo (ESPAÇO): disponível apenas durante lutas de Boss.
   laser: {
     duration: 2.8,        // tempo máximo de feixe contínuo com carga cheia (s)

@@ -78,8 +78,9 @@ export class Hud {
     if (pct > 0.05) text(ctx, 'ESPAÇO (SEGURE)', x + w / 2, y - 8, { size: 11, weight: 700, color: '#8ff3ff', align: 'center', spacing: 2 });
   }
 
-  // Barra de vida do Boss (translúcida, com barra fantasma de dano e marcador de fase 2).
+  // Barra de vida do Boss (normal: barra única; Ultimate: 3 barras com cores diferentes!).
   bossBar(ctx, W, boss) {
+    if (boss.isUltimate) return this.ultimateBar(ctx, W, boss);
     const w = Math.min(640, W - 400), h = 22, x = W / 2 - w / 2, y = 120;
     const pct = Math.max(0, boss.hp / boss.maxHp);
     const ghost = Math.max(pct, boss.shownHp / boss.maxHp);
@@ -111,6 +112,96 @@ export class Hud {
     ctx.save();
     roundRectPath(ctx, x, y, w, h, 8);
     ctx.strokeStyle = tint + 'bb'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.restore();
+  }
+
+  // Barra tripla do Boss Ultimate (3 níveis de vida com cores diferentes: Esmeralda, Solar, Carmesim).
+  ultimateBar(ctx, W, boss) {
+    const info = boss.stageInfo;
+    const totalW = Math.min(720, W - 360), gap = 10, barH = 22;
+    const segW = (totalW - gap * (info.total - 1)) / info.total;
+    const x0 = W / 2 - totalW / 2, y = 120;
+    const curSt = info.stages[info.index];
+
+    glassPanel(ctx, x0 - 18, y - 30, totalW + 36, barH + 46, { r: 18, tint: curSt.color, strength: 1.35 });
+    text(ctx, `★ ${boss.name}`, x0, y - 8, { size: 15, weight: 800, color: '#fff', spacing: 3, glow: 12, glowColor: curSt.color });
+    text(ctx, `NÍVEL ${info.index + 1}/${info.total} · ${info.label}`, x0 + totalW, y - 8,
+      { size: 13, weight: 800, color: curSt.color, align: 'right', spacing: 2, glow: 8, glowColor: curSt.color });
+
+    for (let i = 0; i < info.total; i++) {
+      const st = info.stages[i];
+      const bx = x0 + i * (segW + gap);
+      const isActive = i === info.index;
+      const isDone = i < info.index;
+      const pct = isDone ? 0 : isActive ? Math.max(0, boss.hp / boss.maxHp) : 1;
+      const ghost = isActive ? Math.max(pct, boss.shownHp / boss.maxHp) : pct;
+
+      ctx.save();
+      roundRectPath(ctx, bx, y, segW, barH, 7);
+      ctx.fillStyle = 'rgba(0,0,0,0.62)'; ctx.fill();
+      ctx.clip();
+      if (isActive && ghost > pct) {
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillRect(bx, y, segW * ghost, barH);
+      }
+      if (pct > 0) {
+        const g = ctx.createLinearGradient(bx, 0, bx + segW, 0);
+        g.addColorStop(0, st.color);
+        g.addColorStop(1, st.accent);
+        ctx.globalAlpha = isActive ? 1 : 0.42;
+        ctx.fillStyle = g;
+        ctx.fillRect(bx, y, segW * pct, barH);
+      }
+      ctx.restore();
+
+      ctx.save();
+      roundRectPath(ctx, bx, y, segW, barH, 7);
+      ctx.strokeStyle = isDone ? 'rgba(120,130,150,0.35)' : isActive ? '#ffffffcc' : st.color + '88';
+      ctx.lineWidth = isActive ? 2 : 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Tela piscando + mensagem "PERIGO" mudando de cor na chegada/retorno do Boss Ultimate.
+  drawDanger(ctx, W, H, d) {
+    const t = d.t;
+    const palette = ['#ff1a3c', '#ffd34d', '#ff2bd6', '#33e6ff', '#ff5a1a', '#ffffff'];
+    const col = palette[Math.floor(t * 11) % palette.length];
+    const strobe = 0.5 + 0.5 * Math.sin(t * 24);
+    const pulse = 0.94 + 0.1 * Math.sin(t * 20);
+
+    ctx.save();
+    // piscada de alerta na tela inteira + faixas diagonais de perigo
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.08 + strobe * 0.22;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 0.35 + strobe * 0.35;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, H * 0.31, W, H * 0.3);
+    ctx.fillStyle = col;
+    ctx.fillRect(0, H * 0.31, W, 8);
+    ctx.fillRect(0, H * 0.61 - 8, W, 8);
+
+    // faixas de advertência correndo nas bordas
+    ctx.save();
+    ctx.globalAlpha = 0.7;
+    const off = (t * 240) % 60;
+    for (let x = -60; x < W + 60; x += 60) {
+      ctx.fillStyle = col;
+      ctx.fillRect(x + off, H * 0.31 + 12, 26, 8);
+      ctx.fillRect(x - off + 60, H * 0.61 - 20, 26, 8);
+    }
+    ctx.restore();
+
+    // texto gigante "PERIGO" tremendo e mudando de cor
+    const jx = (Math.random() - 0.5) * 8, jy = (Math.random() - 0.5) * 6;
+    ctx.translate(W / 2 + jx, H * 0.465 + jy);
+    ctx.scale(pulse, pulse);
+    ctx.globalAlpha = 1;
+    const sz = Math.min(118, W * 0.11);
+    text(ctx, '⚠ PERIGO ⚠', 0, 12, { size: sz, weight: 900, color: col, align: 'center', spacing: 12, glow: 42, glowColor: col });
+    text(ctx, d.sub || 'AMEAÇA SUPREMA DETECTADA', 0, 62, { size: 22, weight: 800, color: '#ffffff', align: 'center', spacing: 6, glow: 14, glowColor: col });
     ctx.restore();
   }
 
@@ -159,7 +250,8 @@ export class Hud {
     this.drawMute(ctx, W, H, s.muted, s.mouse);
 
     // banner central (onda / bônus / resultado / troca de jogador)
-    if (s.banner) {
+    if (s.danger) this.drawDanger(ctx, W, H, s.danger);
+    else if (s.banner) {
       ctx.globalAlpha = Math.min(1, s.banner.t / 0.5);
       text(ctx, s.banner.text, W / 2, H * 0.42, { size: 64, weight: 800, color: '#fff', align: 'center', spacing: 4, glow: 34, glowColor: '#33e6ff' });
       if (s.banner.sub) text(ctx, s.banner.sub, W / 2, H * 0.42 + 50, { size: 24, weight: 600, color: '#9fdcff', align: 'center', spacing: 1 });

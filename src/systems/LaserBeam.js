@@ -6,14 +6,15 @@ import { GlowCache } from '../render/GlowCache.js';
 export const LaserBeam = {
   // Calcula o Y onde o feixe vertical em `x` (partindo de `y0` para cima) atinge o Boss, ou 0 se errar.
   hitY(x, y0, boss) {
-    if (!boss || boss.dead || !boss.alive) return { hit: false, y: 0 };
+    if (!boss || boss.dead || !boss.alive) return { hit: false, y: 0, segIdx: -1 };
+    if (boss.laserHit) return boss.laserHit(x, y0);
     const r = boss.radius + Config.laser.width * 0.45;
     const dx = x - boss.x;
-    if (Math.abs(dx) > r) return { hit: false, y: 0 };
+    if (Math.abs(dx) > r) return { hit: false, y: 0, segIdx: -1 };
     const dy = Math.sqrt(r * r - dx * dx);
     const contact = boss.y + dy * 0.72; // encosta um pouco dentro da silhueta para parecer colisão real
-    if (contact > y0) return { hit: false, y: 0 };
-    return { hit: true, y: Math.max(0, contact) };
+    if (contact > y0) return { hit: false, y: 0, segIdx: -1 };
+    return { hit: true, y: Math.max(0, contact), segIdx: 0 };
   },
 
   render(ctx, x, y0, endY, hitting, t) {

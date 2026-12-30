@@ -15,7 +15,7 @@ import { TractorBeam } from '../systems/TractorBeam.js';
 import { LaserBeam } from '../systems/LaserBeam.js';
 import { Score } from '../systems/Score.js';
 import { Hud } from '../ui/Hud.js';
-import { drawPause, drawNameEntry, drawGameOver, makePauseButtons, makeGameOverButtons } from '../ui/Screens.js';
+import { drawPause, drawNameEntry, drawGameOver, drawRetroGameOver, makePauseButtons, makeGameOverButtons } from '../ui/Screens.js';
 
 // Cena de jogo: ondas, formação, ataques, captura/resgate, nave dupla, mísseis teleguiados,
 // 1 ou 2 jogadores (alternando a cada vida perdida) e registro de nome (4 caracteres) no placar.
@@ -59,6 +59,7 @@ export class PlayScene {
     this.texts = [];
     this.bossFx = [];
     this.captive = null;
+    this.danger = null; this.dangerStage = 0; this.retroEnding = false;
     this.laser = { ammo: 1, active: false, cd: 0, wait: 0, locked: false, beams: [] };
     this.time = 0;
     this.trailT = 0;
@@ -86,10 +87,12 @@ export class PlayScene {
           this.paused = true; this.stopLaser(); this.game.music?.setPaused(true);
         }
       });
-      this.ev.on('waveStart', ({ wave, challenge, boss }) => {
+      this.ev.on('waveStart', ({ wave, challenge, boss, guard }) => {
         this.ps.cmdKills = 0; this.ps.earned = 0;   // mísseis: progresso é por onda
         if (boss) {
-          this.banner = { text: boss.name, sub: boss.sub, t: 3.0 };
+          this.banner = guard
+            ? { text: 'REFORÇO INIMIGO!', sub: `${boss.name} entrou em combate`, t: 2.6 }
+            : { text: boss.name, sub: boss.sub, t: 3.0 };
           this.bg.speedMul = 2.1;
           this.game.music?.play('boss', boss.id);
           this.ev.emit('bossAlert');
@@ -106,6 +109,32 @@ export class PlayScene {
           this.banner = { text: `ONDA ${wave}`, t: 2.2 };
           this.bg.speedMul = 1 + Math.min(0.8, wave * 0.07);
           this.game.music?.play('normal');
+        }
+      });
+      this.ev.on('ultimatePrepare', ({ stage }) => {
+        const st = Config.ultimate.stages[stage];
+        this.dangerStage = stage;
+        this.danger = {
+          t: 0,
+          dur: Config.ultimate.alertDur,
+          sub: stage === 0 ? 'SERPENTE CÓSMICA SE APROXIMA!' : stage === 1 ? 'SHENLONG OMEGA RETORNOU · NÍVEL 2' : 'FORMA FINAL · NÍVEL 3 (' + st.label + ')',
+        };
+        this.stopLaser();
+        this.game.music?.stop();
+        this.bg.speedMul = 2.6;
+        this.r.addShake(0.6);
+        this.ev.emit('ultimateAlert');
+      });
+      this.ev.on('ultimateSpawn', ({ boss, stage }) => {
+        const st = Config.ultimate.stages[stage];
+        this.banner = { text: boss.name, sub: `NÍVEL ${stage + 1}/3 · ${st.label}`, t: 2.4 };
+        this.bg.speedMul = 2.2 + stage * 0.25;
+        this.game.music?.play('boss', 3);
+        this.game.music?.setIntensity(stage >= 1 ? 2 : 1);
+        this.laser.ammo = 1; this.laser.wait = 0; this.laser.locked = false; this.stopLaser();
+        if (this.ps.pairs < Config.missile.maxPairs) {
+          this.ps.pairs++;
+          this.addText(this.player.x, this.player.y - 64, 'MÍSSEIS +1 PAR', '#ffb34d');
         }
       });
       this.ev.on('bossEnd', ({ boss }) => {
@@ -204,9 +233,22 @@ export class PlayScene {
     } else if (this.lives > 0 && (this.respawnT -= dt) <= 0) p.respawn();
     if (p.justDocked) this.onDocked();
 
+    if (this.danger) {
+      this.danger.t += dt;
+      if (Math.random() < 0.25) this.r.addShake(0.18);
+      if (this.danger.t >= this.danger.dur) {
+        const stage = this.dangerStage;
+        this.danger = null;
+        this.waves.spawnUltimate(this.enemies, stage);
+      }
+    }
+
     this.waves.update(dt, this.enemies);
     const ctx = { world: this.world, player: p, bullets: this.bullets, ev: this.ev };
-    for (const e of this.enemies) e.update(dt, ctx);
+    for (const e of this.enemies) {
+      e.update(dt, ctx);
+      if (e.isUltimate && e.retreatDone) e.dead = true;
+    }
     const rules = { canCapture: this.canCapture() };
     this.attackAI.update(dt, this.enemies, p, this.world, this.waves.params, rules);
     this.updateCapture(dt);
@@ -214,7 +256,7 @@ export class PlayScene {
     for (const b of this.bullets) b.update(dt, this.world);
     this.updateMissiles(dt);
 
-    Collision.bulletsVsEnemies(this.bullets, this.enemies, (b, e) => this.onEnemyHit(b, e));
+    Collision.bulletsVsEnemies(this.bullets, this.enemies, (b, e, segIdx) => this.onEnemyHit(b, e, segIdx));
     this.bulletsVsCaptive();
     Collision.bulletsVsPlayer(this.bullets, p, (b, c) => { b.dead = true; this.hitPlayer(c); });
     Collision.enemiesVsPlayer(this.enemies, p, (e, c) => { this.killEnemy(e, false); this.hitPlayer(c); });
@@ -229,16 +271,17 @@ export class PlayScene {
 
   // ---------- Combate ----------
 
-  onEnemyHit(b, e) {
+  onEnemyHit(b, e, segIdx = 0) {
     b.dead = true;
     this.landed++;
-    this.damageEnemy(e, b.damage, b.x, b.y);
+    this.damageEnemy(e, b.damage, b.x, b.y, segIdx);
   }
 
-  damageEnemy(e, dmg, x, y) {
-    const res = e.hit(dmg);
+  damageEnemy(e, dmg, x, y, segIdx = 0) {
+    const res = e.hit(dmg, segIdx);
     this.particles.hit(x, y, e.color);
     if (res === 'dead') this.killEnemy(e);
+    else if (res === 'retreat') this.onUltimateRetreat(e);
     else if (res === 'phase') {
       this.particles.explosion(e.x, e.y, 1.9, e.color2);
       this.particles.shockwave(e.x, e.y, 260, e.color2);
@@ -254,6 +297,23 @@ export class PlayScene {
     } else this.ev.emit('enemyHit');
   }
 
+  // Barra 1 ou 2 da serpente zerou: explosões pelo corpo, ela recua e o Boss 1 entra!
+  onUltimateRetreat(e) {
+    this.stopLaser();
+    for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true;
+    this.score.add(Config.ultimate.pointsPerStage);
+    this.addText(e.x, e.y - 40, `+${Config.ultimate.pointsPerStage.toLocaleString('pt-BR')}`, e.color);
+    this.banner = { text: 'SERPENTE RECUANDO!', sub: 'TITAN MK-IV SE APROXIMA!', t: 2.3 };
+    this.particles.shockwave(e.x, e.y, 260, e.color);
+    this.particles.shockwave(e.x, e.y, 160, '#ffffff');
+    for (let i = 0; i < e.segments.length; i += 2) {
+      const s = e.segments[i];
+      this.bossFx.push({ t: 0.06 * i, x: s.x, y: s.y, size: 1.1, color: i % 4 ? e.color : e.color2 });
+    }
+    this.r.addShake(0.8);
+    this.ev.emit('ultimateRetreat');
+  }
+
   killEnemy(e, award = true) {
     e.dead = true;
     if (award) {
@@ -265,7 +325,29 @@ export class PlayScene {
     this.kills++;
     this.particles.explosion(e.x, e.y, e.explosionSize, e.color);
     this.r.addShake(e.shake);
-    if (e.isBoss) {
+    if (e.isUltimate) {
+      // Última barra derrotada! Super cascata de explosões da cabeça até a cauda -> Game Over anos 80!
+      this.stopLaser();
+      for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true;
+      this.particles.shockwave(e.x, e.y, 440, '#ffffff');
+      this.particles.shockwave(e.x, e.y, 320, e.color);
+      e.segments.forEach((s, i) => {
+        this.bossFx.push({
+          t: 0.1 * (i + 1),
+          x: s.x,
+          y: s.y,
+          size: i === 0 ? 2.4 : 1.35,
+          color: i % 2 ? e.color2 : e.color,
+        });
+      });
+      this.waves.state = 'ultimate_finale';
+      this.waves.boss = null;
+      this.waves.ultActive = false;
+      this.banner = { text: 'SHENLONG OMEGA DESTRUÍDO!', sub: `BÔNUS FINAL +${Config.ultimate.finalBonus.toLocaleString('pt-BR')}`, t: 3.0 };
+      this.retroEnding = true;
+      this.overT = 3.2;
+      this.ev.emit('bossDefeated');
+    } else if (e.isBoss) {
       this.stopLaser();
       for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true; // limpa os tiros do boss
       this.particles.shockwave(e.x, e.y, 380, '#ffffff');
@@ -315,12 +397,14 @@ export class PlayScene {
       const tick = ls.cd <= 0;
       if (tick) ls.cd = L.tickRate;
 
+      let hitSeg = 0;
       for (const o of p.offsets) {
         const bx = p.x + o;
         const h = LaserBeam.hitY(bx, y0, boss);
         ls.beams.push({ x: bx, y0, endY: h.hit ? h.y : 0, hit: h.hit });
         if (h.hit) {
           hitCount++;
+          hitSeg = h.segIdx ?? 0;
           // faíscas contínuas saindo do ponto de impacto no casco do boss
           if (Math.random() < 0.75) {
             const side = Math.random() < 0.5 ? -1 : 1;
@@ -338,7 +422,7 @@ export class PlayScene {
         }
       }
       if (hitCount > 0 && tick) {
-        this.damageEnemySilent(boss, L.dps * L.tickRate * hitCount);
+        this.damageEnemySilent(boss, L.dps * L.tickRate * hitCount, hitSeg);
         this.r.addShake(0.035);
       }
       if (ls.ammo <= 0) { ls.locked = true; this.stopLaser(); }
@@ -350,10 +434,11 @@ export class PlayScene {
   }
 
   // Dano contínuo do laser sem poluir a tela com centenas de sons de hit por segundo.
-  damageEnemySilent(e, dmg) {
+  damageEnemySilent(e, dmg, segIdx = 0) {
     if (e.dead) return;
-    const res = e.hit(dmg);
+    const res = e.hit(dmg, segIdx);
     if (res === 'dead') this.killEnemy(e);
+    else if (res === 'retreat') this.onUltimateRetreat(e);
     else if (res === 'phase') {
       this.particles.explosion(e.x, e.y, 1.9, e.color2);
       this.particles.shockwave(e.x, e.y, 260, e.color2);
@@ -407,19 +492,20 @@ export class PlayScene {
       }
       for (const e of this.enemies) {
         if (e.dead || !e.alive) continue;
-        if (overlap(m.x, m.y, m.radius, e.x, e.y, e.radius)) { this.detonate(m, e); break; }
+        const seg = e.hitCircle ? e.hitCircle(m.x, m.y, m.radius) : (overlap(m.x, m.y, m.radius, e.x, e.y, e.radius) ? 0 : -1);
+        if (seg >= 0) { this.detonate(m, e, seg); break; }
       }
     }
   }
 
-  detonate(m, target) {
+  detonate(m, target, segIdx = 0) {
     const M = Config.missile;
     m.dead = true;
     this.particles.explosion(m.x, m.y, 0.8, '#ffb347');
     this.particles.shockwave(m.x, m.y, M.splashRadius * 1.3, '#ffb347');
     this.r.addShake(0.15);
     this.ev.emit('missileHit');
-    this.damageEnemy(target, M.damage, m.x, m.y);
+    this.damageEnemy(target, M.damage, m.x, m.y, segIdx);
     for (const o of this.enemies) { // dano em área nos vizinhos
       if (o === target || o.dead || !o.alive) continue;
       if (overlap(m.x, m.y, M.splashRadius, o.x, o.y, o.radius)) this.damageEnemy(o, M.splash, o.x, o.y);
@@ -510,8 +596,10 @@ export class PlayScene {
     this.ps.wave = Math.max(1, this.waves.state === 'active' ? this.waves.wave : this.waves.wave + 1);
     this.enemies = []; this.bullets = []; this.missiles = []; this.captive = null;
     this.cur = this.swapTo;
+    this.danger = null;
     this.waves.wave = this.ps.wave - 1;      // o jogador retoma (recomeça) a onda em que estava
     this.waves.state = 'intermission'; this.waves.timer = 2.6; this.waves.stage = null; this.waves.boss = null;
+    this.waves.ultActive = false; this.waves.ultStage = 0;
     this.attackAI.reset();
     this.player.respawn();
     this.hud.reset(this.score.value);
@@ -666,6 +754,7 @@ export class PlayScene {
       scoreLabel: two ? `JOGADOR ${this.cur + 1}` : 'PONTOS',
       other: two ? { label: `J${2 - this.cur}`, value: this.pstate[1 - this.cur].score.value } : null,
       high: this.high, wave: this.waves.wave, stage: this.waves.stage, boss: this.waves.boss,
+      danger: this.danger,
       laser: this.waves.boss ? { ammo: this.laser.ammo, active: this.laser.active } : null,
       dual: this.player.dual, lives: this.lives, playerAlive: this.player.alive,
       missiles: { pairs: this.ps.pairs, progress: this.ps.cmdKills % Config.missile.killsPerPair, t: this.time },
@@ -675,6 +764,9 @@ export class PlayScene {
     else if (this.state === 'entry') {
       const id = this.entryQueue[0];
       drawNameEntry(ctx, r, { label: two ? `JOGADOR ${id + 1}` : '', score: this.pstate[id].score.value, text: this.entryText, t: this.entryT });
-    } else if (this.state === 'gameover') drawGameOver(ctx, r, this.stats(), this.overButtons, mouse, this.gameOverT);
+    } else if (this.state === 'gameover') {
+      if (this.retroEnding) drawRetroGameOver(ctx, r, this.stats(), this.overButtons, mouse, this.gameOverT);
+      else drawGameOver(ctx, r, this.stats(), this.overButtons, mouse, this.gameOverT);
+    }
   }
 }

@@ -6,7 +6,7 @@ import { Settings } from '../core/Settings.js';
 const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 
 // Progressão épica (semitons relativos à tônica): Dm - Bb - Gm - A  /  Dm - C - Bb - A
-const BOSS_ROOTS = [50, 52, 53]; // D3, E3, F3 (cada boss sobe a tensão!)
+const BOSS_ROOTS = [50, 52, 53, 47]; // D3, E3, F3, B2 (Ultimate sombrio e épico!)
 const BOSS_CHORDS = [
   [0, 3, 7],   // i   (Dm)
   [-4, 0, 3],  // bVI (Bb)
@@ -97,7 +97,10 @@ export class Music {
   }
 
   _bpm() {
-    if (this.mode === 'boss') return this.intensity >= 2 ? 148 : 138;
+    if (this.mode === 'boss') {
+      if (this.variant >= 3) return this.intensity >= 2 ? 156 : 148;
+      return this.intensity >= 2 ? 148 : 138;
+    }
     return 118;
   }
 

@@ -11,7 +11,10 @@ export const Collision = {
       if (b.dead || b.owner !== 'player') continue;
       for (const e of enemies) {
         if (e.dead || !e.alive) continue;
-        if (overlap(b.x, b.y, b.radius, e.x, e.y, e.radius)) { cb(b, e); break; }
+        if (e.hitCircle) {
+          const seg = e.hitCircle(b.x, b.y, b.radius);
+          if (seg >= 0) { cb(b, e, seg); break; }
+        } else if (overlap(b.x, b.y, b.radius, e.x, e.y, e.radius)) { cb(b, e, 0); break; }
       }
     }
   },
@@ -33,7 +36,8 @@ export const Collision = {
     for (const e of enemies) {
       if (e.dead || !e.alive || e.harmless) continue; // harmless: fase de bônus
       for (const c of player.hitCircles) {
-        if (overlap(e.x, e.y, e.radius, c.x, c.y, c.r)) { cb(e, c); return; }
+        const hit = e.hitCircle ? e.hitCircle(c.x, c.y, c.r) >= 0 : overlap(e.x, e.y, e.radius, c.x, c.y, c.r);
+        if (hit) { cb(e, c); return; }
       }
     }
   },
