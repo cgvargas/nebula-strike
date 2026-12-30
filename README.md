@@ -17,7 +17,7 @@ Abra http://localhost:8000
 - **P / Esc**: pausar
 - **Menu**: W/S ou setas navegam, Enter/Espaço confirmam. Configurações (jogadores 1/2, dificuldade, vidas, volume, bloom, tremor) ficam salvas.
 - **Bosses (ondas 4, 7, 10)**: 3 naves gigantes diferentes (*TITAN MK-IV*, *VALKYRIE PRISM* e *ECLIPSE OVERLORD*) com barra de vida, ataques contínuos, fase 2 de sobrecarga (<50% HP) e música épica procedural de fundo.
-- **Boss Ultimate (onda 13)**: *SHENLONG OMEGA*, dragão chinês/serpente cósmica com alerta **PERIGO** piscante + som de terror, **3 barras de vida coloridas** (*Esmeralda*, *Solar* e *Carmesim*), alternando com o *Boss 1* entre as barras, e **Game Over estilo anos 80** ao final!
+- **Boss Ultimate (onda 13)**: *SHENLONG OMEGA*, dragão chinês/serpente cósmica com alerta **PERIGO** piscante + som de terror, **4 barras de vida coloridas** (*Esmeralda* → Boss 1 → *Solar* → Boss 2 → *Carmesim* → Boss 3 → *Cósmica · Batalha Final*) e **Game Over estilo anos 80** ao final!
 - **Laser contínuo (ESPAÇO)**: exclusivo nas lutas de boss, com barra de munição e efeito de impacto contínuo.
 - **Placar**: ao entrar no top 10, digite 4 caracteres (A-Z, 0-9) e Enter.
 

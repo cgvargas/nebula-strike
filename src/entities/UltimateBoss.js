@@ -4,9 +4,8 @@ import { clamp, lerp } from '../core/Math.js';
 import { Bullet } from './Bullet.js';
 import { DragonArt } from '../render/DragonArt.js';
 
-// Boss Ultimate: Dragão Chinês / Serpente Cósmica com 3 barras de vida e cores diferentes.
-// Quando a barra 1 ou 2 termina, ele sai de cena para dar lugar ao Boss 1; ao morrer o Boss 1 ele retorna.
-// Ao acabar a 3ª barra, explode em cascata da cabeça até a cauda.
+// Boss Ultimate: Dragão Chinês / Serpente Cósmica com 4 barras de vida e cores diferentes.
+// Ao quebrar cada barra (1, 2 e 3), sai de cena para dar lugar aos Bosses 1, 2 e 3; ao vencer a 4ª barra, explode em cascata.
 export class UltimateBoss {
   constructor(world, stage = 0) {
     const U = Config.ultimate;
@@ -230,7 +229,7 @@ export class UltimateBoss {
           this.fireCd = 0.34;
           for (const off of [-0.08, 0.08]) this.shoot(ctx, head.x, head.y, a + off, 355, this.st.color);
         }
-      } else {
+      } else if (st === 2) {
         // Nível 3 (Carmesim): rajada senoidal contínua + leque flamejante periódico
         this.pattern = (this.pattern + 1) % 6;
         if (this.pattern === 0) {
@@ -243,14 +242,30 @@ export class UltimateBoss {
           const a = this.aim(ctx, head.x, head.y) + Math.sin(this.time * 5.2) * 0.28;
           this.shoot(ctx, head.x, head.y, a, 360, this.st.color);
         }
+      } else {
+        // Nível 4 (Cósmica · BATALHA FINAL): anel radial + rajada dupla senoidal ciano/magenta
+        this.pattern = (this.pattern + 1) % 7;
+        if (this.pattern === 0) {
+          this.fireCd = 0.46;
+          const n = 10, off = this.time * 0.9;
+          for (let i = 0; i < n; i++) {
+            this.shoot(ctx, head.x, head.y, off + i * (Math.PI * 2 / n), 300, i % 2 ? this.st.accent : this.st.color);
+          }
+        } else {
+          this.fireCd = 0.19;
+          const sw = Math.sin(this.time * 5.6) * 0.34;
+          const a = this.aim(ctx, head.x, head.y);
+          this.shoot(ctx, head.x, head.y, a + sw, 365, this.st.color);
+          this.shoot(ctx, head.x, head.y, a - sw, 365, this.st.accent);
+        }
       }
       ctx.ev.emit('enemyFire');
     }
 
     // disparos saindo dos segmentos do corpo (cria visual incrível de dragão vivo!)
     if (this.bodyCd <= 0) {
-      this.bodyCd = st === 0 ? 1.55 : st === 1 ? 1.05 : 0.72;
-      const count = st === 0 ? 1 : st === 1 ? 2 : 3;
+      this.bodyCd = st === 0 ? 1.55 : st === 1 ? 1.05 : st === 2 ? 0.78 : 0.62;
+      const count = st === 0 ? 1 : st === 1 ? 2 : st === 2 ? 3 : 4;
       for (let k = 0; k < count; k++) {
         const idx = 3 + ((Math.floor(this.time * 3) + k * 4) % (this.segments.length - 5));
         const seg = this.segments[idx];

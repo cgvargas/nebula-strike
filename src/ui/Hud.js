@@ -115,10 +115,10 @@ export class Hud {
     ctx.restore();
   }
 
-  // Barra tripla do Boss Ultimate (3 níveis de vida com cores diferentes: Esmeralda, Solar, Carmesim).
+  // Barra múltipla do Boss Ultimate (4 níveis de vida com cores diferentes).
   ultimateBar(ctx, W, boss) {
     const info = boss.stageInfo;
-    const totalW = Math.min(720, W - 360), gap = 10, barH = 22;
+    const totalW = Math.min(780, W - 340), gap = 9, barH = 22;
     const segW = (totalW - gap * (info.total - 1)) / info.total;
     const x0 = W / 2 - totalW / 2, y = 120;
     const curSt = info.stages[info.index];

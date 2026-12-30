@@ -112,12 +112,16 @@ export class PlayScene {
         }
       });
       this.ev.on('ultimatePrepare', ({ stage }) => {
-        const st = Config.ultimate.stages[stage];
+        const st = Config.ultimate.stages[stage], tot = Config.ultimate.stages.length;
         this.dangerStage = stage;
         this.danger = {
           t: 0,
           dur: Config.ultimate.alertDur,
-          sub: stage === 0 ? 'SERPENTE CÓSMICA SE APROXIMA!' : stage === 1 ? 'SHENLONG OMEGA RETORNOU · NÍVEL 2' : 'FORMA FINAL · NÍVEL 3 (' + st.label + ')',
+          sub: stage === 0
+            ? 'SERPENTE CÓSMICA SE APROXIMA!'
+            : stage === tot - 1
+              ? `BATALHA FINAL · NÍVEL ${tot}/${tot} (${st.label})`
+              : `SHENLONG OMEGA RETORNOU · NÍVEL ${stage + 1}/${tot} (${st.label})`,
         };
         this.stopLaser();
         this.game.music?.stop();
@@ -126,9 +130,9 @@ export class PlayScene {
         this.ev.emit('ultimateAlert');
       });
       this.ev.on('ultimateSpawn', ({ boss, stage }) => {
-        const st = Config.ultimate.stages[stage];
-        this.banner = { text: boss.name, sub: `NÍVEL ${stage + 1}/3 · ${st.label}`, t: 2.4 };
-        this.bg.speedMul = 2.2 + stage * 0.25;
+        const st = Config.ultimate.stages[stage], tot = Config.ultimate.stages.length;
+        this.banner = { text: boss.name, sub: stage === tot - 1 ? 'BATALHA FINAL!' : `NÍVEL ${stage + 1}/${tot} · ${st.label}`, t: 2.4 };
+        this.bg.speedMul = 2.2 + stage * 0.22;
         this.game.music?.play('boss', 3);
         this.game.music?.setIntensity(stage >= 1 ? 2 : 1);
         this.laser.ammo = 1; this.laser.wait = 0; this.laser.locked = false; this.stopLaser();
@@ -297,13 +301,14 @@ export class PlayScene {
     } else this.ev.emit('enemyHit');
   }
 
-  // Barra 1 ou 2 da serpente zerou: explosões pelo corpo, ela recua e o Boss 1 entra!
+  // Barra 1, 2 ou 3 da serpente zerou: explosões pelo corpo, ela recua e entra o Boss 1, 2 ou 3!
   onUltimateRetreat(e) {
     this.stopLaser();
     for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true;
+    const nextDef = Config.boss.defs[e.stage % Config.boss.defs.length];
     this.score.add(Config.ultimate.pointsPerStage);
     this.addText(e.x, e.y - 40, `+${Config.ultimate.pointsPerStage.toLocaleString('pt-BR')}`, e.color);
-    this.banner = { text: 'SERPENTE RECUANDO!', sub: 'TITAN MK-IV SE APROXIMA!', t: 2.3 };
+    this.banner = { text: 'SERPENTE RECUANDO!', sub: `${nextDef.name} SE APROXIMA!`, t: 2.3 };
     this.particles.shockwave(e.x, e.y, 260, e.color);
     this.particles.shockwave(e.x, e.y, 160, '#ffffff');
     for (let i = 0; i < e.segments.length; i += 2) {

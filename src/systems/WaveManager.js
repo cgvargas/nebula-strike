@@ -60,9 +60,11 @@ export class WaveManager {
     this.ev.emit('ultimateSpawn', { wave: this.wave, boss: this.boss, stage });
   }
 
-  // Spawna o Boss 1 (TITAN MK-IV) como interlúdio entre as barras do Boss Ultimate.
-  spawnUltimateGuard(enemies, cycle = 0) {
-    this.boss = new Boss(Config.boss.defs[0], this.world, cycle);
+  // Spawna o Boss guardião correspondente ao estágio que recuou (0->Boss 1, 1->Boss 2, 2->Boss 3).
+  spawnUltimateGuard(enemies, stage = 0) {
+    const defs = Config.boss.defs;
+    const def = defs[stage % defs.length];
+    this.boss = new Boss(def, this.world, 0);
     enemies.push(this.boss);
     this.state = 'active';
     this.ev.emit('waveStart', { wave: this.wave, challenge: false, boss: this.boss, guard: true });
@@ -98,7 +100,7 @@ export class WaveManager {
       }
     } else if (enemies.length === 0) {
       if (this.ultActive && this.boss && !this.boss.isUltimate) {
-        // O Boss 1 interlúdio morreu -> dispara alerta e traz a serpente na próxima barra!
+        // O Boss guardião (1, 2 ou 3) morreu -> dispara alerta e traz a serpente na próxima barra!
         this.boss = null;
         this.ultStage++;
         this.state = 'ultimate_alert';
@@ -106,7 +108,7 @@ export class WaveManager {
         return;
       }
       if (this.ultActive && this.boss && this.boss.isUltimate && this.boss.retreatDone) {
-        // A serpente recuou -> entra o Boss 1!
+        // A serpente recuou -> entra o próximo Boss (1, 2 ou 3)!
         const stage = this.ultStage;
         this.boss = null;
         this.spawnUltimateGuard(enemies, stage);
