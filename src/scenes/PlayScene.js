@@ -45,6 +45,7 @@ export class PlayScene {
     this.world = { width: this.r.width, height: this.r.height };
     this.bg = new Background(this.r.width, this.r.height);
     this.player = new Player(this.world);
+    this.player.style = 0;
     this.particles = new Particles();
     this.formation = new Formation(this.world);
     this.waves = new WaveManager(this.world, this.formation, this.ev);
@@ -228,7 +229,8 @@ export class PlayScene {
     const p = this.player;
     this.ps.maxWave = Math.max(this.ps.maxWave, this.waves.wave);
     this.formation.update(dt);
-    if (p.update(dt, input, this.bullets)) { this.ev.emit('playerFire'); this.shots += p.offsets.length; }
+    const fired = p.update(dt, input, this.bullets);
+    if (fired) { this.ev.emit('playerFire'); this.shots += fired; }
     if (p.alive) {
       this.emitThrusters(dt);
       if (input.wasPressed('missile')) this.launchMissiles();
@@ -294,9 +296,13 @@ export class PlayScene {
       this.banner = { text: 'SOBRECARGA!', sub: `${e.name} · FASE 2`, t: 1.9 };
       this.game.music?.setIntensity(2);
       this.ev.emit('bossPhase');
+    } else if (res === 'shieldBreak') {
+      this.particles.shockwave(e.x, e.y, 115, '#ff3d6e');
+      this.particles.shockwave(e.x, e.y, 75, '#ffffff');
+      this.r.addShake(0.22);
+      this.ev.emit('shieldHit');
     } else if (res === 'shield') {
-      this.particles.shockwave(e.x, e.y, 80, '#6cf');
-      this.r.addShake(0.12);
+      this.particles.shockwave(e.x, e.y, 58, '#6cf');
       this.ev.emit('shieldHit');
     } else this.ev.emit('enemyHit');
   }
@@ -510,7 +516,9 @@ export class PlayScene {
     this.particles.shockwave(m.x, m.y, M.splashRadius * 1.3, '#ffb347');
     this.r.addShake(0.15);
     this.ev.emit('missileHit');
-    this.damageEnemy(target, M.damage, m.x, m.y, segIdx);
+    // Míssil teleguiado destrói Commanders (naves do topo) na hora, atravessando o escudo!
+    const dmg = target.kind === 'commander' && !target.runner ? target.hp + 1 : M.damage;
+    this.damageEnemy(target, dmg, m.x, m.y, segIdx);
     for (const o of this.enemies) { // dano em área nos vizinhos
       if (o === target || o.dead || !o.alive) continue;
       if (overlap(m.x, m.y, M.splashRadius, o.x, o.y, o.radius)) this.damageEnemy(o, M.splash, o.x, o.y);
@@ -606,6 +614,7 @@ export class PlayScene {
     this.waves.state = 'intermission'; this.waves.timer = 2.6; this.waves.stage = null; this.waves.boss = null;
     this.waves.ultActive = false; this.waves.ultStage = 0;
     this.attackAI.reset();
+    this.player.style = this.cur;
     this.player.respawn();
     this.hud.reset(this.score.value);
     this.bg.speedMul = 1;
@@ -697,7 +706,7 @@ export class PlayScene {
 
   startCapture(cmd) {
     const p = this.player;
-    const cap = new CapturedShip(p.x, p.y, cmd);
+    const cap = new CapturedShip(p.x, p.y, cmd, p.style);
     cmd.captive = cap; this.captive = cap;
     p.destroy();
     this.lives--;                                   // a nave capturada conta como vida perdida
@@ -724,10 +733,11 @@ export class PlayScene {
     if (this.trailT > 0) return;
     this.trailT = 0.014;
     const p = this.player;
+    const tCol = p.style === 1 ? '#ffd34d' : '#4dd2ff';
     for (const o of p.offsets) for (const sx of [-11, 11]) {
       const life = rand(0.25, 0.42);
       this.particles.spawn({ type: 'glow', x: p.x + o + sx + rand(-2, 2), y: p.y + 30, vx: rand(-14, 14) - p.vx * 0.08,
-        vy: rand(140, 260), life, size: rand(7, 12), color: '#4dd2ff', alpha: 0.55 });
+        vy: rand(140, 260), life, size: rand(7, 12), color: tCol, alpha: 0.55 });
     }
   }
 
@@ -761,7 +771,7 @@ export class PlayScene {
       high: this.high, wave: this.waves.wave, stage: this.waves.stage, boss: this.waves.boss,
       danger: this.danger,
       laser: this.waves.boss ? { ammo: this.laser.ammo, active: this.laser.active } : null,
-      dual: this.player.dual, lives: this.lives, playerAlive: this.player.alive,
+      dual: this.player.dual, lives: this.lives, playerAlive: this.player.alive, playerStyle: this.player.style,
       missiles: { pairs: this.ps.pairs, progress: this.ps.cmdKills % Config.missile.killsPerPair, t: this.time },
       autoFire: input.autoFire, fps: this.game.fps, muted: !!this.game.audio?.muted, mouse,
     });

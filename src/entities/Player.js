@@ -11,6 +11,7 @@ export class Player {
   constructor(world) {
     this.world = world;
     this.y = world.height - 130;
+    this.style = 0; // 0 = Jogador 1 (azul); 1 = Jogador 2 (vermelha, asas invertidas, tiro duplo)
     this.reset();
   }
 
@@ -58,7 +59,7 @@ export class Player {
   }
 
   update(dt, input, bullets) {
-    if (!this.alive) return false;
+    if (!this.alive) return 0;
     const p = Config.player;
     this.time += dt;
     this.invuln = Math.max(0, this.invuln - dt);
@@ -81,10 +82,24 @@ export class Player {
     this.cool -= dt;
     if (input.firing && this.cool <= 0) {
       this.cool = p.fireRate;
-      for (const o of this.offsets) bullets.push(new Bullet(this.x + o, this.y - 44, 0, -p.bulletSpeed, 'player'));
-      return true; // disparou (som)
+      let fired = 0;
+      if (this.style === 1) {
+        // Jogador 2: 2 tiros paralelos bem próximos em cada casco
+        for (const o of this.offsets) {
+          for (const d of [-7, 7]) {
+            bullets.push(new Bullet(this.x + o + d, this.y - 44, 0, -p.bulletSpeed, 'player', '#ffae33'));
+            fired++;
+          }
+        }
+      } else {
+        for (const o of this.offsets) {
+          bullets.push(new Bullet(this.x + o, this.y - 44, 0, -p.bulletSpeed, 'player'));
+          fired++;
+        }
+      }
+      return fired; // número de projéteis disparados
     }
-    return false;
+    return 0;
   }
 
   render(ctx, alpha) {
@@ -92,14 +107,14 @@ export class Player {
     if (this.invuln > 0 && Math.floor(this.time * 14) % 2 === 0) ctx.globalAlpha = 0.35;
     const x = this.px + (this.x - this.px) * alpha;
     const bank = this.vx / Config.player.maxSpeed;
-    const opts = { t: this.time, thrust: 0.6 + Math.abs(bank) * 0.4, bank };
+    const opts = { t: this.time, thrust: 0.6 + Math.abs(bank) * 0.4, bank, style: this.style };
     for (const o of this.offsets) {
       ShipArt.flashed(ctx, x + o, this.y, this.flash, (c) => ShipArt.drawPlayer(c, 0, 0, opts));
     }
     if (this.dock) { // nave resgatada voando até o lado da principal
       const e = easeInOutSine(this.dock.t);
       const ix = lerp(this.dock.sx, x + Config.capture.dualOffset, e), iy = lerp(this.dock.sy, this.y, e);
-      GlowCache.draw(ctx, ix, iy, 30 + 40 * (1 - e), '#33e6ff', 0.6);
+      GlowCache.draw(ctx, ix, iy, 30 + 40 * (1 - e), this.style === 1 ? '#ff334b' : '#33e6ff', 0.6);
       ctx.save();
       ctx.translate(ix, iy); ctx.rotate((1 - e) * Math.PI * 4);
       ShipArt.drawPlayer(ctx, 0, 0, opts);

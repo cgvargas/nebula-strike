@@ -7,8 +7,8 @@ import { Boss } from '../entities/Boss.js';
 import { UltimateBoss } from '../entities/UltimateBoss.js';
 import { ChallengingStage } from './ChallengingStage.js';
 
-// Controla ondas: normais, Fase de Bônus (3, 6, 9...), Bosses (4, 7, 10) e Boss Ultimate (13).
-// O Boss Ultimate alterna 3 barras de vida com o Boss 1 até o gran finale.
+// Sequência: 3 ondas normais -> Bônus -> Boss 1 (ondas 1-5), 3 -> Bônus -> Boss 2 (6-10),
+//            3 -> Bônus -> Boss 3 (11-15), e em seguida Boss Ultimate (onda 16).
 export class WaveManager {
   constructor(world, formation, events) {
     this.world = world; this.formation = formation; this.ev = events;
@@ -21,15 +21,18 @@ export class WaveManager {
     this.timer = 1.2;
   }
 
-  isChallenging(wave = this.wave) { return wave > 0 && wave % 3 === 0; }
+  isChallenging(wave = this.wave) {
+    const C = Config.challenge;
+    return wave >= C.firstWave && wave < Config.ultimate.wave && (wave - C.firstWave) % C.interval === 0;
+  }
 
   isUltimateWave(wave = this.wave) { return wave === Config.ultimate.wave; }
 
-  // Ondas de Boss: firstWave (4), 7, 10 (onda 13 é reservada ao Ultimate).
+  // Ondas de Boss: 5 (Boss 1), 10 (Boss 2), 15 (Boss 3).
   isBossWave(wave = this.wave) {
     if (this.isUltimateWave(wave)) return false;
     const B = Config.boss;
-    return wave >= B.firstWave && (wave - B.firstWave) % B.interval === 0;
+    return wave >= B.firstWave && wave < Config.ultimate.wave && (wave - B.firstWave) % B.interval === 0;
   }
 
   // Retorna { def, cycle } para uma onda de Boss.

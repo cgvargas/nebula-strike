@@ -6,24 +6,33 @@ import { ShipArt } from '../render/ShipArt.js';
 import { TractorBeam } from '../systems/TractorBeam.js';
 import { evalPath, pathAngle, makeCaptureDive, makeHome } from '../systems/Paths.js';
 
-// 2 HP: o primeiro tiro quebra o escudo (muda de cor/energia), o segundo destrói.
+// Escudo reforçado: arma normal demora para quebrar (`commanderShieldHp` + `commanderHullHp`),
+// mas um míssil teleguiado atravessa o escudo e destrói o Commander na hora.
 // Ao atacar, pode tentar capturar a nave do jogador com o raio trator.
 // Estados extras: 'capturing' (descendo até o ponto do raio) e 'beaming' (raio ligado).
 export class Commander extends Enemy {
   constructor(opts) {
     super(opts);
-    this.kind = 'commander'; this.hp = 2; this.radius = 30; this.attackDur = 3.8;
+    this.kind = 'commander';
+    this.shieldMax = Config.enemy.commanderShieldHp;
+    this.hullHp = Config.enemy.commanderHullHp;
+    this.hp = this.shieldMax + this.hullHp;
+    this.radius = 30; this.attackDur = 3.8;
     this.color = '#33e6ff'; this.glowR = 56; this.explosionSize = 1.5; this.shake = 0.4;
     this.captive = null;       // CapturedShip carregada
     this.beamAmount = 0; this.beamLen = 500; this.beamT = 0; this.retract = 0; this.beamOn = false;
   }
 
-  get shield() { return this.hp >= 2; }
+  get shield() { return this.hp > this.hullHp; }
+  get shieldPct() { return Math.max(0, Math.min(1, (this.hp - this.hullHp) / this.shieldMax)); }
 
   hit(dmg) {
     const had = this.shield;
     const r = super.hit(dmg);
-    if (r === 'hit' && had && !this.shield) { this.color = '#ff3d6e'; return 'shield'; } // escudo quebrou
+    if (r === 'hit' && had) {
+      if (!this.shield) { this.color = '#ff3d6e'; return 'shieldBreak'; } // escudo acabou de quebrar!
+      return 'shield'; // escudo ainda ativo, absorveu o tiro
+    }
     return r;
   }
 
@@ -84,5 +93,5 @@ export class Commander extends Enemy {
     this.t = 0; this.dur = 1.8; this.state = 'returning';
   }
 
-  art(ctx, o) { ShipArt.drawCommander(ctx, 0, 0, { ...o, shield: this.shield }); }
+  art(ctx, o) { ShipArt.drawCommander(ctx, 0, 0, { ...o, shield: this.shield, shieldPct: this.shieldPct }); }
 }

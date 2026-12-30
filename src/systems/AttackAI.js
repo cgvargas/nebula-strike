@@ -8,7 +8,7 @@ export class AttackAI {
 
   update(dt, enemies, player, world, params, rules) {
     if (enemies.some((e) => e.isBoss)) return;
-    const busy = ['formation', 'attacking', 'returning', 'capturing', 'beaming'];
+    const busy = ['formation', 'attacking', 'returning', 'capturing', 'beaming', 'escorting'];
     if (!enemies.every((e) => busy.includes(e.state))) return;
     this.timer -= dt;
     if (this.timer > 0) return;
@@ -18,7 +18,24 @@ export class AttackAI {
     const ready = enemies.filter((e) => e.state === 'formation');
     if (!ready.length) { this.timer = 0.5; return; }
 
-    pick(ready).startAttack(player, world, params, rules);
+    const attacker = pick(ready);
+    attacker.startAttack(player, world, params, rules);
+
+    // Sempre que um Commander descer (ataque ou captura), puxa até 2 naves inferiores à frente dele.
+    if (attacker.kind === 'commander' && (attacker.state === 'attacking' || attacker.state === 'capturing')) {
+      const escorts = ready
+        .filter((e) => e !== attacker && e.kind !== 'commander' && e.state === 'formation')
+        .sort((a, b) => {
+          // prioriza Interceptors e proximidade horizontal com o Commander
+          const prioA = a.kind === 'interceptor' ? 0 : 180;
+          const prioB = b.kind === 'interceptor' ? 0 : 180;
+          return (prioA + Math.abs(a.x - attacker.x)) - (prioB + Math.abs(b.x - attacker.x));
+        })
+        .slice(0, 2);
+      const offsets = escorts.length === 2 ? [-54, 54] : [0];
+      escorts.forEach((e, i) => e.startEscort(attacker, offsets[i], 58, params));
+    }
+
     this.timer = rand(params.interval[0], params.interval[1]);
   }
 }

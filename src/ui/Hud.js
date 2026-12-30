@@ -238,7 +238,7 @@ export class Hud {
     const lw = Math.max(110, 28 + reserve * 46);
     glassPanel(ctx, 20, H - 20 - 60, lw, 60, { tint: '#33e6ff' });
     if (reserve === 0) text(ctx, 'SEM RESERVA', 20 + lw / 2, H - 20 - 24, { size: 12, weight: 700, color: '#ff8aa0', align: 'center', spacing: 2 });
-    for (let i = 0; i < reserve; i++) ShipArt.drawPlayer(ctx, 20 + 36 + i * 46, H - 20 - 30, { scale: 0.42, thrust: 0.2 });
+    for (let i = 0; i < reserve; i++) ShipArt.drawPlayer(ctx, 20 + 36 + i * 46, H - 20 - 30, { scale: 0.42, thrust: 0.2, style: s.playerStyle || 0 });
     this.missilePanel(ctx, 20 + lw + 14, H - 20 - 60, s.missiles);
     if (s.laser) this.laserPanel(ctx, 20 + lw + 14 + 228 + 14, H - 20 - 60, s.laser);
 

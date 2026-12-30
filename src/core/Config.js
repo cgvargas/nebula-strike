@@ -48,6 +48,8 @@ export const Config = {
     entryDur: 2.6,
     groupGap: 2.4,        // intervalo entre esquadrões na entrada
     stagger: 0.13,        // intervalo entre naves do mesmo esquadrão
+    commanderShieldHp: 8, // tiros normais para quebrar o escudo das 4 naves do topo
+    commanderHullHp: 2,   // tiros normais após quebrar o escudo
   },
 
   // Dificuldade por onda (ajuste aqui para balancear)
@@ -63,13 +65,13 @@ export const Config = {
   // pontos [em formação, mergulhando]
   points: { drone: [50, 100], interceptor: [80, 160], commander: [150, 400] },
 
-  // Fase de bônus (a cada 3 ondas: 3, 6, 9...)
-  challenge: { points: 100, perfectBonus: 10000, clearDelay: 3.8 },
+  // Fase de bônus: ondas 4, 9, 14 (logo após cada bloco de 3 ondas normais, antes do Boss)
+  challenge: { firstWave: 4, interval: 5, points: 100, perfectBonus: 10000, clearDelay: 3.8 },
 
-  // Bosses: ondas 4, 7, 10, 13... (intervalo de 3 ondas, alternando os 3 arquétipos).
+  // Bosses: ondas 5 (Boss 1), 10 (Boss 2), 15 (Boss 3).
   boss: {
-    firstWave: 4,
-    interval: 3,
+    firstWave: 5,
+    interval: 5,
     clearDelay: 3.6,
     hpScalePerCycle: 0.35,   // +35% de HP a cada ciclo completo dos 3 bosses
     defs: [
@@ -79,11 +81,11 @@ export const Config = {
     ],
   },
 
-  // Boss Ultimate (Serpente / Dragão Chinês): surge após os 3 bosses (onda 13).
+  // Boss Ultimate (Serpente / Dragão Chinês): surge logo após o Boss 3 (onda 16).
   // 4 barras de vida com cores diferentes:
   //   Barra 1 (Esmeralda) -> Boss 1 -> Barra 2 (Solar) -> Boss 2 -> Barra 3 (Carmesim) -> Boss 3 -> Barra 4 (Cósmica · Batalha Final) -> Game Over anos 80.
   ultimate: {
-    wave: 13,
+    wave: 16,
     name: 'SHENLONG OMEGA',
     sub: 'SERPENTE CÓSMICA SUPREMA',
     segments: 18,

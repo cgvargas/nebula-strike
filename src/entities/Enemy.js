@@ -25,6 +25,8 @@ export class Enemy {
     this.explosionSize = 1; this.shake = 0.25;
     this.liveDy = -110;       // de que lado do slot a curva final chega (-110 = por cima)
     this.faceDown = false;    // força o ângulo 0 durante o retorno
+    this.leader = null;       // Commander sendo escoltado (quando state === 'escorting')
+    this.escortOff = null;    // { lx, ly } relativos ao líder (ly > 0 = à frente)
   }
 
   get alive() { return !this.dead && this.state !== 'waiting'; } // alvo válido
@@ -39,12 +41,37 @@ export class Enemy {
   }
 
   startAttack(player, world, params, rules) {
+    this.leader = null; this.escortOff = null;
     this.bulletSpeed = params.bulletSpeed;
     this.speed = params.speed;
     this.segs = makeAttack(this, player, world);
     this.t = 0; this.dur = this.attackDur / this.speed;
     this.state = 'attacking';
     this.shots = 0;
+  }
+
+  // Acompanha um Commander descendo em ataque/captura, posicionada à frente em formação V.
+  startEscort(leader, lx, ly, params) {
+    this.leader = leader;
+    this.escortOff = { lx, ly };
+    this.bulletSpeed = params.bulletSpeed;
+    this.speed = params.speed;
+    this.state = 'escorting';
+    this.shots = 0;
+  }
+
+  // Quando o líder morre ou liga o raio trator, a escolta continua descendo suavemente e sai pela base.
+  _releaseEscort(ctx) {
+    const { x, y } = this, h = ctx.world.height;
+    const dx = this.escortOff ? this.escortOff.lx * 2.2 : 0;
+    const p0 = { x, y };
+    const p1 = { x: x + dx * 0.4, y: y + 120 };
+    const p2 = { x: x + dx * 0.8, y: h * 0.88 };
+    const p3 = { x: x + dx, y: h + 90 };
+    this.leader = null; this.escortOff = null;
+    this.segs = [[p0, p1, p2, p3]];
+    this.t = 0; this.dur = 1.25 / this.speed;
+    this.state = 'attacking';
   }
 
   attackTick() {}
@@ -92,6 +119,28 @@ export class Enemy {
       case 'formation': {
         this._place(this.formation.slot(this.col, this.row, this._slot));
         this.angle = lerp(this.angle, 0, Math.min(1, dt * 10));
+        break;
+      }
+
+      case 'escorting': {
+        const L = this.leader;
+        if (!L || L.dead || (L.state !== 'attacking' && L.state !== 'capturing')) {
+          this._releaseEscort(ctx);
+          break;
+        }
+        const a = L.angle, { lx, ly } = this.escortOff;
+        // eixo frente (angle=0 -> (0, +1)) e direita ((+1, 0))
+        const tx = L.x + Math.cos(a) * lx - Math.sin(a) * ly;
+        const ty = L.y + Math.sin(a) * lx + Math.cos(a) * ly;
+        const k = Math.min(1, dt * 7.5);
+        this.x = lerp(this.x, tx, k);
+        this.y = lerp(this.y, ty, k);
+        this.angle = lerp(this.angle, a, Math.min(1, dt * 9));
+        // Interceptor escoltando pode disparar uma vez durante o mergulho
+        if (L.state === 'attacking' && L.t > 0.25 && L.t < 0.7) {
+          this.t = L.t;
+          this.attackTick(dt, ctx);
+        }
         break;
       }
 

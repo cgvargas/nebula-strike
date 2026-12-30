@@ -37,13 +37,14 @@ export class ChallengingStage {
 
   result() {
     const perfect = this.hits === this.total;
-    const bonus = perfect ? Config.challenge.perfectBonus * Math.max(1, this.wave / 3) : this.hits * Config.challenge.points;
+    const stageNo = Math.max(1, Math.ceil(this.wave / Config.challenge.interval));
+    const bonus = perfect ? Config.challenge.perfectBonus * stageNo : this.hits * Config.challenge.points;
     return { hits: this.hits, total: this.total, perfect, bonus, best: this.best };
   }
 
   spawn(world, enemies) {
     const { width: w, height: h } = world;
-    const stageNo = Math.floor(this.wave / 3);
+    const stageNo = Math.max(1, Math.ceil(this.wave / Config.challenge.interval));
     const dur = Math.max(3.6, 5.6 * Math.pow(0.95, stageNo - 1));
     PATTERNS.forEach((pat, g) => {
       const mirror = g % 2 ? -1 : 1;

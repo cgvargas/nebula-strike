@@ -8,9 +8,10 @@ import { GlowCache } from '../render/GlowCache.js';
 //  held   : acompanha o Commander (inclusive nos mergulhos)
 //  freed  : Commander morto em ataque -> cambalhota até o lado do jogador e acopla (Player.startDock)
 export class CapturedShip {
-  constructor(x, y, cmd) {
+  constructor(x, y, cmd, style = 0) {
     this.x = x; this.y = y; this.sx = x; this.sy = y;
     this.cmd = cmd;
+    this.style = style;
     this.state = 'pulled';
     this.t = 0; this.time = 0; this.angle = 0;
     this.radius = 17;
@@ -64,11 +65,11 @@ export class CapturedShip {
   }
 
   render(ctx) {
-    const glow = this.palette === 'captured' ? '#ff3d6e' : '#33e6ff';
+    const glow = this.palette === 'captured' ? '#ff3d6e' : this.style === 1 ? '#ff334b' : '#33e6ff';
     GlowCache.draw(ctx, this.x, this.y, 52 + 6 * Math.sin(this.time * 8), glow, 0.45);
     ctx.save();
     ctx.translate(this.x, this.y); ctx.rotate(this.angle);
-    ShipArt.drawPlayer(ctx, 0, 0, { t: this.time, palette: this.palette, thrust: 0.5, scale: 0.92 });
+    ShipArt.drawPlayer(ctx, 0, 0, { t: this.time, palette: this.palette === 'captured' ? 'captured' : this.style === 1 ? 'p2' : 'normal', style: this.style, thrust: 0.5, scale: 0.92 });
     ctx.restore();
   }
 }

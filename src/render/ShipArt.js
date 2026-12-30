@@ -38,6 +38,7 @@ function flame(ctx, x, y, dirY, len, w, color) {
 
 export const PLAYER_PALETTE = {
   normal:   { neon: '#33e6ff', hull: ['#e8f2ff', '#8da4c4', '#3a4663'], cockpit: '#9ff6ff', flame: '#4dd2ff' },
+  p2:       { neon: '#ff334b', hull: ['#ffe6ea', '#c94154', '#5c121e'], cockpit: '#ffd34d', flame: '#ffd34d' },
   captured: { neon: '#ff3d6e', hull: ['#ffe3ea', '#c48d9b', '#633a46'], cockpit: '#ff9fb5', flame: '#ff4d7a' },
 };
 
@@ -97,6 +98,7 @@ export const ShipArt = {
   },
 
   drawPlayer(ctx, x, y, o = {}) {
+    if (o.style === 1) return this.drawPlayer2(ctx, x, y, o);
     const { t = 0, thrust = 1, bank = 0, palette = 'normal', scale = 1 } = o;
     const P = PLAYER_PALETTE[palette];
     const pulse = 0.8 + 0.2 * Math.sin(t * 40);
@@ -129,6 +131,59 @@ export const ShipArt = {
     ctx.fillStyle = cg;
     ctx.beginPath(); ctx.ellipse(0, -12, 4.5, 10, 0, 0, Math.PI * 2); ctx.fill();
     GlowCache.draw(ctx, 0, -12, 18, P.neon, 0.55);
+    ctx.restore();
+  },
+
+  // Jogador 2: nave vermelha, asas invertidas (para a frente), fogo amarelo e canhões duplos centrais.
+  drawPlayer2(ctx, x, y, o = {}) {
+    const { t = 0, thrust = 1, bank = 0, palette = 'p2', scale = 1 } = o;
+    const P = palette === 'captured' ? PLAYER_PALETTE.captured : PLAYER_PALETTE.p2;
+    const pulse = 0.8 + 0.2 * Math.sin(t * 42);
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+
+    // propulsores de fogo amarelo
+    for (const sx of [-11, 11]) flame(ctx, sx, 16, 1, (28 + 18 * thrust) * pulse, 5.5, P.flame);
+
+    const wing = 1 - Math.abs(bank) * 0.12;
+    for (const s of [-1, 1]) {
+      const lean = bank * 4 * s;
+      ctx.save();
+      ctx.scale(s * wing, 1);
+      // asa invertida (aponta para a frente!)
+      ctx.fillStyle = metal(ctx, -26, 22, P.hull[0], P.hull[1], P.hull[2]);
+      poly(ctx, [[9, 18], [32 + lean, -16], [25 + lean, -24], [11, 0], [8, 12]]); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 1; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(12, 10); ctx.lineTo(29 + lean, -19); neonStroke(ctx, P.neon, 2.2);
+      // canard / estabilizador traseiro pequeno
+      ctx.fillStyle = metal(ctx, 12, 26, P.hull[1], P.hull[2], P.hull[2]);
+      poly(ctx, [[8, 14], [19, 25], [14, 28], [6, 22]]); ctx.fill();
+      // ponta energética da asa invertida
+      GlowCache.draw(ctx, 29 + lean, -20, 12, P.flame, 0.55);
+      ctx.restore();
+    }
+
+    // fuselagem angular mais robusta + canhões duplos bem próximos (±7px)
+    ctx.fillStyle = metal(ctx, -38, 24, P.hull[0], P.hull[1], P.hull[2]);
+    poly(ctx, [[0, -38], [10, -18], [12, 16], [6, 26], [-6, 26], [-12, 16], [-10, -18]]); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.1; ctx.stroke();
+    // canhões gêmeos frontais
+    ctx.fillStyle = '#3d151d';
+    ctx.fillRect(-9.5, -42, 4, 20);
+    ctx.fillRect(5.5, -42, 4, 20);
+    GlowCache.draw(ctx, -7.5, -42, 8, P.flame, 0.45);
+    GlowCache.draw(ctx, 7.5, -42, 8, P.flame, 0.45);
+
+    ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(0, 20); neonStroke(ctx, P.neon + 'cc', 1.6);
+
+    // cockpit dourado/âmbar iluminado
+    const cg = ctx.createLinearGradient(0, -22, 0, -2);
+    cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.4, P.cockpit); cg.addColorStop(1, P.neon);
+    ctx.fillStyle = cg;
+    ctx.beginPath(); ctx.ellipse(0, -12, 5, 10, 0, 0, Math.PI * 2); ctx.fill();
+    GlowCache.draw(ctx, 0, -12, 18, P.flame, 0.5);
     ctx.restore();
   },
 
@@ -182,7 +237,7 @@ export const ShipArt = {
 
   // o.shield: true enquanto tem o escudo (azul). Sem escudo: paleta vermelha/magenta com energia pulsante.
   drawCommander(ctx, x, y, o = {}) {
-    const { t = 0, angle = 0, shield = true } = o, P = shield ? CMD_OK : CMD_BROKEN;
+    const { t = 0, angle = 0, shield = true, shieldPct = 1 } = o, P = shield ? CMD_OK : CMD_BROKEN;
     const flap = Math.sin(t * 3.2) * 0.12;
     ctx.save(); ctx.translate(x, y); ctx.rotate(angle);
     if (!shield) GlowCache.draw(ctx, 0, 0, 60 + 8 * Math.sin(t * 12), P.neon, 0.35 + 0.2 * Math.sin(t * 9));
@@ -209,16 +264,25 @@ export const ShipArt = {
     ctx.fillStyle = eg; ctx.beginPath(); ctx.ellipse(0, 8, 7, 10, 0, 0, 6.2832); ctx.fill();
     GlowCache.draw(ctx, 0, 8, 28, P.neon, 0.65);
 
-    if (shield) { // domo de escudo com arcos de energia giratórios
+    if (shield) { // domo de escudo com cor e arco de energia proporcionais à durabilidade restante
+      const sc = shieldPct > 0.55 ? '#33e6ff' : shieldPct > 0.28 ? '#ffd34d' : '#ff6a2a';
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const sg = ctx.createRadialGradient(0, 4, 20, 0, 4, 50);
-      sg.addColorStop(0, '#33e6ff00'); sg.addColorStop(1, '#33e6ff55');
+      sg.addColorStop(0, sc + '00'); sg.addColorStop(1, sc + '55');
       ctx.fillStyle = sg; ctx.beginPath(); ctx.arc(0, 4, 50, 0, 6.2832); ctx.fill();
-      ctx.strokeStyle = '#8ff3ff'; ctx.lineWidth = 2.2;
-      ctx.globalAlpha = 0.65 + 0.25 * Math.sin(t * 7);
+      // contorno tracejado giratório (fica mais fraco conforme o escudo cai)
+      ctx.strokeStyle = sc; ctx.lineWidth = 1.6 + 1.4 * shieldPct;
+      ctx.globalAlpha = 0.4 + 0.35 * shieldPct + 0.15 * Math.sin(t * 7);
       ctx.setLineDash([16, 10]); ctx.lineDashOffset = -t * 40;
       ctx.beginPath(); ctx.arc(0, 4, 50, 0, 6.2832); ctx.stroke();
+      ctx.setLineDash([]);
+      // arco sólido indicando a carga exata do escudo
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = sc; ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 4, 55, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * shieldPct);
+      ctx.stroke();
       ctx.restore();
     }
     ctx.restore();
