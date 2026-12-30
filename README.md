@@ -1,0 +1,35 @@
+# Nebula Strike
+
+Shoot 'em up espacial vertical (estilo Galaga), Canvas 2D + ES Modules, sem dependências.
+
+## Rodar (PowerShell)
+```powershell
+cd C:\ProjectDjango\game_v1
+python -m http.server 8000   # ou: npx serve
+```
+Abra http://localhost:8000
+
+## Controles (editáveis em `src/core/Config.js`)
+- **A / D**: mover
+- **Mouse (botão esquerdo)**: atirar
+- **Botão direito do mouse (ou E)**: lançar um par de mísseis teleguiados (ganha-se 1 par a cada 2 Commanders abatidos, até 2 pares por onda)
+- **F**: tiro automático
+- **P / Esc**: pausar
+- **Menu**: W/S ou setas navegam, Enter/Espaço confirmam. Configurações (jogadores 1/2, dificuldade, vidas, volume, bloom, tremor) ficam salvas.
+- **Bosses (ondas 4, 7, 10...)**: 3 naves gigantes diferentes (*TITAN MK-IV*, *VALKYRIE PRISM* e *ECLIPSE OVERLORD*) com barra de vida, ataques contínuos, fase 2 de sobrecarga (<50% HP) e música épica procedural de fundo.
+- **Placar**: ao entrar no top 10, digite 4 caracteres (A-Z, 0-9) e Enter.
+
+## Extensibilidade
+- `Config.js`: balanceamento e teclas.
+- `Game.register(nome, cena)`: nova cena = objeto com `enter/exit/update/render`.
+- `Events`: barramento (`game.events.emit/on`) para desacoplar áudio, HUD e partículas.
+- `ShipArt`: novos modelos de nave entram como novas funções `draw*`.
+
+## Progresso
+- [x] Etapa 1: esqueleto (loop, canvas, input, storage)
+- [x] Etapa 2: visual base (fundo parallax, naves, glow)
+- [x] Etapa 3: juice (partículas, shake, bloom, áudio procedural; alvos de teste temporários)
+- [x] Etapa 4: inimigos (Drone, Interceptor, Commander), formação, Bézier, ataques, vidas, ondas
+- [x] Etapa 5: raio trator, captura, resgate e nave dupla
+- [x] Etapa 6: fases de bônus (Challenging Stage) a cada 3 ondas
+- [x] Etapa 7: HUD glassmorphism, menu com nave em órbita, pausa e game over finais, botão de mudo

@@ -1,0 +1,125 @@
+// Todas as constantes de balanceamento e controles ficam aqui.
+// Para ajustar o jogo ou remapear teclas, edite apenas este arquivo.
+export const Config = {
+  title: 'NEBULA STRIKE',
+
+  loop: {
+    step: 1 / 120,        // passo fixo da simulação (s)
+    maxFrame: 0.25,       // limite de dt por frame (evita "espiral da morte")
+  },
+
+  // Mundo lógico: altura fixa, largura segue a proporção da janela (preenche a tela).
+  world: {
+    height: 1200,
+    minAspect: 0.6,       // limites de largura para não deformar o gameplay
+    maxAspect: 2.2,
+  },
+
+  // Ações -> lista de entradas. Teclas usam event.code; mouse usa "Mouse0/1/2".
+  controls: {
+    left:  ['KeyA', 'ArrowLeft'],
+    right: ['KeyD', 'ArrowRight'],
+    up:    ['KeyW', 'ArrowUp'],      // navegação em menus
+    down:  ['KeyS', 'ArrowDown'],
+    fire:  ['Mouse0'],
+    missile: ['Mouse2', 'KeyE'],    // botão direito (ou E): lança um par de mísseis
+    laser: ['Space'],               // barra de espaço (somente em Boss): feixe contínuo
+    autoFire: ['KeyF'],   // alterna tiro automático
+    pause: ['KeyP', 'Escape'],
+    mute:  ['KeyM'],
+    restart: ['KeyR', 'Enter'],
+    start: ['Space', 'Enter'],
+  },
+
+  player: {
+    maxSpeed: 700,
+    accel: 3200,
+    friction: 2600,
+    fireRate: 0.16,
+    bulletSpeed: 1050,    // velocidade do tiro do jogador (unidades/s)
+    lives: 3,
+    respawn: 1.6,         // atraso para reaparecer (s)
+    invuln: 2.2,          // invulnerabilidade após reaparecer (s)
+  },
+
+  enemy: {
+    bulletSpeed: 380,
+    bulletMax: 640,
+    entryDur: 2.6,
+    groupGap: 2.4,        // intervalo entre esquadrões na entrada
+    stagger: 0.13,        // intervalo entre naves do mesmo esquadrão
+  },
+
+  // Dificuldade por onda (ajuste aqui para balancear)
+  waves: {
+    attackInterval: [1.4, 2.6],
+    intervalScale: 0.93,      // multiplicador por onda
+    minIntervalScale: 0.35,
+    baseAttackers: 2,
+    maxAttackers: 7,
+    clearDelay: 2.2,
+  },
+
+  // pontos [em formação, mergulhando]
+  points: { drone: [50, 100], interceptor: [80, 160], commander: [150, 400] },
+
+  // Fase de bônus (a cada 3 ondas: 3, 6, 9...)
+  challenge: { points: 100, perfectBonus: 10000, clearDelay: 3.8 },
+
+  // Bosses: ondas 4, 7, 10, 13... (intervalo de 3 ondas, alternando os 3 arquétipos).
+  boss: {
+    firstWave: 4,
+    interval: 3,
+    clearDelay: 3.6,
+    hpScalePerCycle: 0.35,   // +35% de HP a cada ciclo completo dos 3 bosses
+    defs: [
+      { id: 0, name: 'TITAN MK-IV',      sub: 'ENCOURAÇADO DE ASSALTO',  hp: 85,  points: 5000,  radius: 76, color: '#33e6ff', color2: '#ff5a2a' },
+      { id: 1, name: 'VALKYRIE PRISM',   sub: 'NAVE-MÃE ORBITAL',        hp: 115, points: 7500,  radius: 80, color: '#c45aff', color2: '#ffd34d' },
+      { id: 2, name: 'ECLIPSE OVERLORD', sub: 'FORTALEZA ESTELAR',       hp: 150, points: 10000, radius: 92, color: '#ff3d6e', color2: '#8ff3ff' },
+    ],
+  },
+
+  // Laser contínuo (ESPAÇO): disponível apenas durante lutas de Boss.
+  laser: {
+    duration: 2.8,        // tempo máximo de feixe contínuo com carga cheia (s)
+    drain: 1 / 2.8,       // consumo por segundo (1.0 = carga cheia)
+    recharge: 0.24,       // recarga por segundo após parar de usar
+    rechargeDelay: 0.9,   // espera antes de começar a recarregar (s)
+    dps: 5.5,             // dano contínuo baixo por feixe (HP/s)
+    tickRate: 0.14,       // intervalo de ticks de dano/faíscas (s)
+    width: 14,            // largura base do feixe
+  },
+
+  // Mísseis teleguiados: cada 'killsPerPair' Commanders (naves do topo) abatidos na onda dão 1 par (2 mísseis).
+  missile: {
+    killsPerPair: 2, pairsPerWave: 2, maxPairs: 2,
+    speed0: 450, speedMax: 1250, accel: 1700,
+    turn: 7.5,            // taxa de giro (rad/s)
+    damage: 2, splash: 1, splashRadius: 85,
+  },
+
+  // Captura (raio trator) e nave dupla
+  capture: {
+    minWave: 1,
+    chance: 0.5,          // chance de um Commander tentar capturar ao atacar
+    stopY: 0.44,          // altura (fração do mundo) onde o Commander para para ligar o raio
+    beamSpread: 0.19,     // abertura do cone (meia-largura por unidade de comprimento)
+    beamTime: 4.2,        // duração do raio se ninguém for capturado (s)
+    pullTime: 2.0,        // tempo da nave capturada subindo em órbita (s)
+    dockDur: 1.1,         // duração da coreografia de acoplagem (s)
+    dualOffset: 32,       // distância lateral de cada casco da nave dupla
+    rescueScore: 1000,
+  },
+
+  fx: {
+    bloom: true,
+    bloomStrength: 0.6,
+    bloomScale: 4,        // bloom em 1/4 da resolução (barato)
+    shakeMax: 22,         // deslocamento máximo da câmera (unidades do mundo)
+    particlesMax: 2500,
+  },
+
+  audio: { master: 0.5 },
+
+  storage: { prefix: 'nebulastrike.' },
+};

@@ -1,0 +1,12 @@
+// Barramento de eventos simples: desacopla sistemas (áudio, HUD, partículas, score).
+// Ex.: events.emit('enemyKilled', { x, y, type }) -> Score, Particles e Sfx reagem.
+export class Events {
+  constructor() { this.map = new Map(); }
+  on(name, fn) {
+    if (!this.map.has(name)) this.map.set(name, new Set());
+    this.map.get(name).add(fn);
+    return () => this.off(name, fn);
+  }
+  off(name, fn) { this.map.get(name)?.delete(fn); }
+  emit(name, data) { this.map.get(name)?.forEach((fn) => fn(data)); }
+}
