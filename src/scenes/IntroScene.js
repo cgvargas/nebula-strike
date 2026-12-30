@@ -141,6 +141,8 @@ export class IntroScene {
       text(ctx, 'CLIQUE OU PRESSIONE UMA TECLA PARA INICIAR', cx, H * 0.62, { size: 22, weight: 700, color: '#cfe6ff', align: 'center', spacing: 4 });
       ctx.globalAlpha = 1;
       text(ctx, 'ative o som para a melhor experiência', cx, H * 0.62 + 34, { size: 15, color: '#7f9bb8', align: 'center', spacing: 2 });
+      text(ctx, 'PRODUZIDO POR  CGVargas', cx, H - 64, { size: 18, weight: 700, color: '#9ff6ff', align: 'center', spacing: 4, glow: 14, glowColor: '#33e6ff' });
+      text(ctx, 'Feito por IA', cx, H - 36, { size: 14, weight: 600, color: '#7f9bb8', align: 'center', spacing: 3 });
       return;
     }
 

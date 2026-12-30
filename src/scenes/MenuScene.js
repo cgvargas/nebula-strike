@@ -109,6 +109,9 @@ export class MenuScene {
     text(ctx, 'A/D mover  ·  MOUSE atirar  ·  BOTÃO DIREITO mísseis  ·  F auto-fire  ·  P pausa',
       cx, py + 35, { size: Math.min(15, pw / 46), weight: 600, color: '#cfe6ff', align: 'center', spacing: 1 });
 
+    text(ctx, 'CGVargas', 26, H - 46, { size: 18, weight: 800, color: '#9ff6ff', spacing: 2, glow: 10, glowColor: '#33e6ff' });
+    text(ctx, 'Feito por IA', 26, H - 24, { size: 13, weight: 600, color: '#7f9bb8', spacing: 1.5 });
+
     this.hud.drawMute(ctx, W, H, !!this.game.audio?.muted, m);
   }
 }
