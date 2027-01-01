@@ -9,12 +9,10 @@ python -m http.server 8000   # ou: npx serve
 ```
 Abra http://localhost:8000
 
-## Controles (editáveis em `src/core/Config.js`)
-- **A / D**: mover
-- **Mouse (botão esquerdo)**: atirar
-- **Botão direito do mouse (ou E)**: lançar um par de mísseis teleguiados (ganha-se 1 par a cada 2 Commanders abatidos, até 2 pares por onda)
-- **F**: tiro automático
-- **P / Esc**: pausar
+## Controles (editáveis em `src/core/Config.js` e Configurações)
+- **Teclado + Mouse:** **A / D** (ou setas) mover · **Botão esquerdo** atirar · **Botão direito (ou E)** mísseis · **Espaço** laser contínuo (em Bosses) · **F** auto-fire · **P / Esc** pausar · **M** mudo
+- **Controle Xbox / XInput:** **Analógico esquerdo / D-Pad** mover · **A / RT** atirar · **B / RB / LB** mísseis · **X / LT** laser contínuo (em Bosses) · **Y** auto-fire · **Start** pausar · **View** mudo
+- **Modos:** **1 Jogador**, **2J Alternados** (um por vez) e **2J Co-op** (simultâneo: Teclado+Mouse + Controle Xbox, ou 2 controles!)
 - **Menu**: W/S ou setas navegam, Enter/Espaço confirmam. Configurações (jogadores 1/2, dificuldade, vidas, volume, bloom, tremor) ficam salvas.
 - **Sequência de ondas**: 3 ondas normais → Fase de Bônus (4) → **Boss 1** (5) → 3 normais → Bônus (9) → **Boss 2** (10) → 3 normais → Bônus (14) → **Boss 3** (15) → **Boss Ultimate** (16).
 - **Bosses (ondas 5, 10, 15)**: 3 naves gigantes diferentes (*TITAN MK-IV*, *VALKYRIE PRISM* e *ECLIPSE OVERLORD*) com barra de vida, ataques contínuos, fase 2 de sobrecarga (<50% HP) e música épica procedural de fundo.

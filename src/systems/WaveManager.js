@@ -10,8 +10,9 @@ import { ChallengingStage } from './ChallengingStage.js';
 // Sequência: 3 ondas normais -> Bônus -> Boss 1 (ondas 1-5), 3 -> Bônus -> Boss 2 (6-10),
 //            3 -> Bônus -> Boss 3 (11-15), e em seguida Boss Ultimate (onda 16).
 export class WaveManager {
-  constructor(world, formation, events) {
+  constructor(world, formation, events, coop = false) {
     this.world = world; this.formation = formation; this.ev = events;
+    this.coop = coop;
     this.wave = 0;
     this.state = 'intermission';
     this.stage = null;        // ChallengingStage ativo (fase de bônus)
@@ -57,7 +58,7 @@ export class WaveManager {
   spawnUltimate(enemies, stage = this.ultStage) {
     this.ultActive = true;
     this.ultStage = stage;
-    this.boss = new UltimateBoss(this.world, stage);
+    this.boss = new UltimateBoss(this.world, stage, this.coop);
     enemies.push(this.boss);
     this.state = 'active';
     this.ev.emit('ultimateSpawn', { wave: this.wave, boss: this.boss, stage });
@@ -67,7 +68,7 @@ export class WaveManager {
   spawnUltimateGuard(enemies, stage = 0) {
     const defs = Config.boss.defs;
     const def = defs[stage % defs.length];
-    this.boss = new Boss(def, this.world, 0);
+    this.boss = new Boss(def, this.world, 0, this.coop);
     enemies.push(this.boss);
     this.state = 'active';
     this.ev.emit('waveStart', { wave: this.wave, challenge: false, boss: this.boss, guard: true });
@@ -93,7 +94,7 @@ export class WaveManager {
           this.stage.spawn(this.world, enemies);
         } else if (this.isBossWave()) {
           const { def, cycle } = this.bossInfo();
-          this.boss = new Boss(def, this.world, cycle);
+          this.boss = new Boss(def, this.world, cycle, this.coop);
           enemies.push(this.boss);
         } else {
           this.spawn(enemies);

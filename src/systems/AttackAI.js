@@ -19,7 +19,9 @@ export class AttackAI {
     if (!ready.length) { this.timer = 0.5; return; }
 
     const attacker = pick(ready);
-    attacker.startAttack(player, world, params, rules);
+    const livePlayers = Array.isArray(player) ? player.filter((pl) => pl.alive) : (player ? [player] : []);
+    const target = livePlayers.length ? pick(livePlayers) : (Array.isArray(player) ? player[0] : player);
+    attacker.startAttack(target, world, params, rules);
 
     // Sempre que um Commander descer (ataque ou captura), puxa até 2 naves inferiores à frente dele.
     if (attacker.kind === 'commander' && (attacker.state === 'attacking' || attacker.state === 'capturing')) {

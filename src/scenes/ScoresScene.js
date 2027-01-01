@@ -21,8 +21,8 @@ export class ScoresScene {
     const { input } = this.game;
     this.t += dt;
     this.bg.update(dt);
-    const m = this.r.toWorld(input.mouse.x, input.mouse.y);
-    if (input.wasPressed('pause') || input.wasPressed('start') || (input.wasPressed('fire') && this.back.contains(m))) this.game.change('menu');
+    const m = this.r.toWorld(input.mouse.x, input.mouse.y), pads = this.game.pads;
+    if (input.wasPressed('pause') || input.wasPressed('start') || pads?.anyPressed('confirm') || pads?.anyPressed('back') || (input.wasPressed('fire') && this.back.contains(m))) this.game.change('menu');
   }
 
   render(ctx) {

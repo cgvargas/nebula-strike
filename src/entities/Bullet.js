@@ -2,10 +2,11 @@ import { GlowCache, hex6 } from '../render/GlowCache.js';
 
 // Tiro (do jogador ou inimigo). `owner` permite colisões distintas depois.
 export class Bullet {
-  constructor(x, y, vx, vy, owner = 'player', color = '#44ddff', damage = 1) {
+  constructor(x, y, vx, vy, owner = 'player', color = '#44ddff', damage = 1, pid = -1) {
     this.x = x; this.y = y; this.px = x; this.py = y;
     this.vx = vx; this.vy = vy;
     this.owner = owner; this.color = hex6(color); this.damage = damage;
+    this.pid = pid;
     this.radius = 5;
     this.dead = false;
   }

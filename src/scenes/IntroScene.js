@@ -57,12 +57,13 @@ export class IntroScene {
     this.particles.update(dt);
     this.r.updateShake(dt);
 
+    const anyPad = this.game.pads?.anyPressed('confirm') || this.game.pads?.anyPressed('back') || this.game.pads?.anyPressed('fire');
     if (this.state === 'wait') {
       this.bg.speedMul = 1;
-      if (input.anyPressed) this.begin();
+      if (input.anyPressed || anyPad) this.begin();
       return;
     }
-    if (input.anyPressed && this.t > 0.3) { this.finish(); return; }
+    if ((input.anyPressed || anyPad) && this.t > 0.3) { this.finish(); return; }
     this.t += dt;
     const t = this.t;
     this.bg.speedMul = t < SHIP_IN ? 1 + t * 0.05 : 1.7;

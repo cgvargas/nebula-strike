@@ -1,5 +1,6 @@
 import { Game } from './core/Game.js';
 import { Input } from './core/Input.js';
+import { GamepadInput } from './core/GamepadInput.js';
 import { Settings } from './core/Settings.js';
 import { Renderer } from './render/Renderer.js';
 import { AudioEngine } from './audio/AudioEngine.js';
@@ -17,6 +18,7 @@ const input = new Input();
 const game = new Game({ renderer, input });
 
 game.audio = new AudioEngine();
+game.pads = new GamepadInput();
 game.music = new Music(game.audio);
 game.sfx = new Sfx(game.audio, game.events);
 Settings.onApply = () => { game.audio.refresh(); game.music.refresh(); };

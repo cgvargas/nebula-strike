@@ -13,8 +13,10 @@ export class Interceptor extends Enemy {
 
   attackTick(dt, ctx) {
     this.fireCd -= dt;
-    const p = ctx.player;
-    if (this.t < 0.22 || this.t > 0.72 || this.fireCd > 0 || this.shots >= 3 || !p.alive) return;
+    const list = ctx.players ? ctx.players.filter((pl) => pl.alive) : (ctx.player?.alive ? [ctx.player] : []);
+    if (this.t < 0.22 || this.t > 0.72 || this.fireCd > 0 || this.shots >= 3 || !list.length) return;
+    let p = list[0], bd = Infinity;
+    for (const pl of list) { const d = (pl.x - this.x) ** 2 + (pl.y - this.y) ** 2; if (d < bd) { bd = d; p = pl; } }
     const dx = p.x - this.x, dy = p.y - this.y;
     if (dy < 80) return; // já passou do jogador
     this.fireCd = 0.45; this.shots++; this.fireFlash = 1;

@@ -8,15 +8,18 @@ import { Bullet } from './Bullet.js';
 // [0] = simples; [-D, +D] = Dual Fighter. Tiro, hitbox e largura derivam disso.
 // Acoplagem: `dock` anima o casco antigo para -D e o resgatado voando até +D.
 export class Player {
-  constructor(world) {
+  constructor(world, id = 0, homeX = null) {
     this.world = world;
+    this.id = id;
+    this.homeX = homeX;
     this.y = world.height - 130;
     this.style = 0; // 0 = Jogador 1 (azul); 1 = Jogador 2 (vermelha, asas invertidas, tiro duplo)
+    this.laser = { ammo: 1, active: false, cd: 0, wait: 0, locked: false, beams: [] };
     this.reset();
   }
 
   reset() {
-    this.x = this.world.width / 2; this.px = this.x;
+    this.x = this.homeX ?? this.world.width / 2; this.px = this.x;
     this.vx = 0; this.cool = 0; this.time = 0; this.flash = 0;
     this.ships = [0];
     this.alive = true;
@@ -87,13 +90,13 @@ export class Player {
         // Jogador 2: 2 tiros paralelos bem próximos em cada casco
         for (const o of this.offsets) {
           for (const d of [-7, 7]) {
-            bullets.push(new Bullet(this.x + o + d, this.y - 44, 0, -p.bulletSpeed, 'player', '#ffae33'));
+            bullets.push(new Bullet(this.x + o + d, this.y - 44, 0, -p.bulletSpeed, 'player', '#ffae33', 1, this.id));
             fired++;
           }
         }
       } else {
         for (const o of this.offsets) {
-          bullets.push(new Bullet(this.x + o, this.y - 44, 0, -p.bulletSpeed, 'player'));
+          bullets.push(new Bullet(this.x + o, this.y - 44, 0, -p.bulletSpeed, 'player', '#44ddff', 1, this.id));
           fired++;
         }
       }

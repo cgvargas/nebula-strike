@@ -51,6 +51,7 @@ export class Game {
     const step = Config.loop.step;
     this.acc += frame;
     while (this.acc >= step) {
+      this.pads?.poll();
       this.scene.update(step);
       this.input.endStep();
       this.acc -= step;

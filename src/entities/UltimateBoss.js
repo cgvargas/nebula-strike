@@ -7,7 +7,7 @@ import { DragonArt } from '../render/DragonArt.js';
 // Boss Ultimate: Dragão Chinês / Serpente Cósmica com 4 barras de vida e cores diferentes.
 // Ao quebrar cada barra (1, 2 e 3), sai de cena para dar lugar aos Bosses 1, 2 e 3; ao vencer a 4ª barra, explode em cascata.
 export class UltimateBoss {
-  constructor(world, stage = 0) {
+  constructor(world, stage = 0, coop = false) {
     const U = Config.ultimate;
     this.isBoss = true;
     this.isUltimate = true;
@@ -15,11 +15,11 @@ export class UltimateBoss {
     this.id = 3; // usa a tonalidade mais intensa/sombria da música
     this.name = U.name;
     this.sub = U.sub;
-    this.stage = stage;            // 0 (Esmeralda), 1 (Solar), 2 (Carmesim)
+    this.stage = stage;            // 0 (Esmeralda), 1 (Solar), 2 (Carmesim), 3 (Cósmica · Final)
     this.totalStages = U.stages.length;
     this.st = U.stages[stage];
 
-    const hpMul = Settings.diff().bossHp;
+    const hpMul = Settings.diff().bossHp * (coop ? Config.coop.bossHpMul : 1);
     this.maxHp = Math.round(this.st.hp * hpMul);
     this.hp = this.maxHp;
     this.shownHp = this.maxHp;
@@ -132,8 +132,11 @@ export class UltimateBoss {
   }
 
   aim(ctx, x, y) {
-    const p = ctx.player;
-    return p.alive ? Math.atan2(p.y - y, p.x - x) : Math.PI / 2;
+    const list = ctx.players ? ctx.players.filter((pl) => pl.alive) : (ctx.player?.alive ? [ctx.player] : []);
+    if (!list.length) return Math.PI / 2;
+    let p = list[0], bd = Infinity;
+    for (const pl of list) { const d = (pl.x - x) ** 2 + (pl.y - y) ** 2; if (d < bd) { bd = d; p = pl; } }
+    return Math.atan2(p.y - y, p.x - x);
   }
 
   // Atualiza a cadeia de segmentos (follow-the-leader mantendo distância exata).

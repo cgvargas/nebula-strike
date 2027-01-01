@@ -8,10 +8,11 @@ import { GlowCache } from '../render/GlowCache.js';
 //  held   : acompanha o Commander (inclusive nos mergulhos)
 //  freed  : Commander morto em ataque -> cambalhota até o lado do jogador e acopla (Player.startDock)
 export class CapturedShip {
-  constructor(x, y, cmd, style = 0) {
+  constructor(x, y, cmd, style = 0, ownerId = 0) {
     this.x = x; this.y = y; this.sx = x; this.sy = y;
     this.cmd = cmd;
     this.style = style;
+    this.ownerId = ownerId;
     this.state = 'pulled';
     this.t = 0; this.time = 0; this.angle = 0;
     this.radius = 17;
@@ -30,7 +31,8 @@ export class CapturedShip {
 
   update(dt, ctx) {
     this.time += dt;
-    const { player, world } = ctx;
+    const { players, world } = ctx;
+    const player = players ? players[this.ownerId] : ctx.player;
     switch (this.state) {
       case 'pulled': {
         this.t += dt / Config.capture.pullTime;

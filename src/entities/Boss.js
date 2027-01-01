@@ -8,14 +8,14 @@ import { ShipArt } from '../render/ShipArt.js';
 // Entidade Boss: nave grande com barra de vida, 2 fases (<50% HP) e padrões de TIRO CONTÍNUO.
 // Os 3 modelos (id 0, 1, 2) têm arte, paleta e coreografia de tiros próprios.
 export class Boss {
-  constructor(def, world, cycle = 0) {
+  constructor(def, world, cycle = 0, coop = false) {
     this.def = def;
     this.id = def.id;
     this.name = def.name;
     this.sub = def.sub;
     this.kind = 'boss';
     this.isBoss = true;
-    const hpMul = Settings.diff().bossHp * (1 + cycle * Config.boss.hpScalePerCycle);
+    const hpMul = Settings.diff().bossHp * (1 + cycle * Config.boss.hpScalePerCycle) * (coop ? Config.coop.bossHpMul : 1);
     this.maxHp = Math.round(def.hp * hpMul);
     this.hp = this.maxHp;
     this.shownHp = this.maxHp; // barra fantasma (anima o dano sofrido)
@@ -76,8 +76,11 @@ export class Boss {
   }
 
   aim(ctx, x, y) {
-    const p = ctx.player;
-    return p.alive ? Math.atan2(p.y - y, p.x - x) : Math.PI / 2;
+    const list = ctx.players ? ctx.players.filter((pl) => pl.alive) : (ctx.player?.alive ? [ctx.player] : []);
+    if (!list.length) return Math.PI / 2;
+    let p = list[0], bd = Infinity;
+    for (const pl of list) { const d = (pl.x - x) ** 2 + (pl.y - y) ** 2; if (d < bd) { bd = d; p = pl; } }
+    return Math.atan2(p.y - y, p.x - x);
   }
 
   update(dt, ctx) {

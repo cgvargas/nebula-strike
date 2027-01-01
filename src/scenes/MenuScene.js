@@ -1,5 +1,6 @@
 import { rand } from '../core/Math.js';
-import { Settings } from '../core/Settings.js';
+import { Settings, GAME_MODES, INPUT_DEVICES } from '../core/Settings.js';
+import { DEVICE_LABELS } from '../core/PlayerInput.js';
 import { Storage } from '../core/Storage.js';
 import { Background } from '../render/Background.js';
 import { ShipArt } from '../render/ShipArt.js';
@@ -17,8 +18,13 @@ export class MenuScene {
     this.bg.speedMul = 1.5;
     this.particles = new Particles(800);
     this.hud = this.hud || new Hud();
-    this.buttons = [new Button('JOGAR', { w: 400, h: 62, primary: true }), new Button('', { w: 400, h: 62 }),
-      new Button('CONFIGURAÇÕES', { w: 400, h: 62 }), new Button('RECORDES', { w: 400, h: 62 })];
+    this.buttons = [
+      new Button('JOGAR', { w: 430, h: 54, primary: true }),
+      new Button('', { w: 430, h: 54 }),
+      new Button('', { w: 430, h: 54 }),
+      new Button('CONFIGURAÇÕES', { w: 430, h: 54 }),
+      new Button('RECORDES', { w: 430, h: 54 }),
+    ];
     this.sel = 0;
     this.t = 0;
     this.trailT = 0;
@@ -36,11 +42,12 @@ export class MenuScene {
     return { x: W / 2 + Math.cos(th) * R, y: H * 0.4 + Math.sin(th) * R * 0.3, depth: Math.sin(th), bank: -Math.sin(th) };
   }
 
-  activate(i) {
+  activate(i, dir = 1) {
     const g = this.game;
     if (i === 0) g.change('play');
-    else if (i === 1) Settings.cycle('players', [1, 2]);
-    else if (i === 2) g.change('settings');
+    else if (i === 1) Settings.cycle('mode', [0, 1, 2], dir);
+    else if (i === 2) Settings.cycle('p1Input', INPUT_DEVICES, dir);
+    else if (i === 3) g.change('settings');
     else g.change('scores');
   }
 
@@ -62,15 +69,20 @@ export class MenuScene {
 
     const m = this.r.toWorld(input.mouse.x, input.mouse.y);
     const click = input.wasPressed('fire');
-    if (input.wasPressed('mute') || (click && this.hud.hitMute(m))) audio?.toggleMute();
+    const pads = this.game.pads;
+    if (input.wasPressed('mute') || pads?.anyPressed('mute') || (click && this.hud.hitMute(m))) audio?.toggleMute();
 
-    // navegação: mouse (passar/clicar) ou teclado (W/S, setas, Enter/Espaço)
+    // navegação: mouse (passar/clicar), teclado (W/S, setas, Enter/Espaço) ou controle Xbox
     this.buttons.forEach((b, i) => { if (b.contains(m) && (m.x !== this._mx || m.y !== this._my)) this.sel = i; });
     this._mx = m.x; this._my = m.y;
-    if (input.wasPressed('up')) this.sel = (this.sel + 3) % 4;
-    if (input.wasPressed('down')) this.sel = (this.sel + 1) % 4;
-    if (this.sel === 1 && (input.wasPressed('left') || input.wasPressed('right'))) this.activate(1);
-    if (input.wasPressed('start')) this.activate(this.sel);
+    const n = this.buttons.length;
+    if (input.wasPressed('up') || pads?.anyPressed('up')) this.sel = (this.sel + n - 1) % n;
+    if (input.wasPressed('down') || pads?.anyPressed('down')) this.sel = (this.sel + 1) % n;
+    if (this.sel === 1 || this.sel === 2) {
+      if (input.wasPressed('left') || pads?.anyPressed('left')) this.activate(this.sel, -1);
+      if (input.wasPressed('right') || pads?.anyPressed('right')) this.activate(this.sel, 1);
+    }
+    if (input.wasPressed('start') || pads?.anyPressed('confirm')) this.activate(this.sel);
     if (click) this.buttons.forEach((b, i) => { if (b.contains(m)) this.activate(i); });
   }
 
@@ -100,17 +112,19 @@ export class MenuScene {
     r.bloom();
 
     const m = r.toWorld(this.game.input.mouse.x, this.game.input.mouse.y);
-    text(ctx, `RECORDE  ${this.high.toLocaleString('pt-BR')}`, cx, H * 0.56, { size: 22, weight: 700, color: '#ffd34d', align: 'center', spacing: 3 });
-    this.buttons[1].label = `MODO: ${Settings.get('players') === 1 ? '1 JOGADOR' : '2 JOGADORES'}`;
-    this.buttons.forEach((b, i) => b.place(cx, H * 0.62 + i * 78).draw(ctx, m, i === this.sel));
+    text(ctx, `RECORDE  ${this.high.toLocaleString('pt-BR')}`, cx, H * 0.495, { size: 22, weight: 700, color: '#ffd34d', align: 'center', spacing: 3 });
+    this.buttons[1].label = `MODO: ${GAME_MODES[Settings.get('mode')] || '1 JOGADOR'}`;
+    this.buttons[2].label = `J1: ${DEVICE_LABELS[Settings.get('p1Input')] || 'TECLADO + MOUSE'}`;
+    this.buttons.forEach((b, i) => b.place(cx, H * 0.555 + i * 66).draw(ctx, m, i === this.sel));
 
-    const pw = Math.min(700, W - 60), ph = 58, py = H - 20 - ph;
+    const pw = Math.min(760, W - 60), ph = 58, py = H - 20 - ph;
     glassPanel(ctx, cx - pw / 2, py, pw, ph, { r: 18 });
-    text(ctx, 'A/D mover  ·  MOUSE atirar  ·  BOTÃO DIREITO mísseis  ·  F auto-fire  ·  P pausa',
-      cx, py + 35, { size: Math.min(15, pw / 46), weight: 600, color: '#cfe6ff', align: 'center', spacing: 1 });
+    text(ctx, 'A/D ou XBOX mover · MOUSE/A atirar · DIR/B mísseis · ESPAÇO/X laser · P/START pausa',
+      cx, py + 35, { size: Math.min(14, pw / 52), weight: 600, color: '#cfe6ff', align: 'center', spacing: 1 });
 
+    const padOk = this.game.pads?.anyConnected;
     text(ctx, 'CGVargas', 26, H - 46, { size: 18, weight: 800, color: '#9ff6ff', spacing: 2, glow: 10, glowColor: '#33e6ff' });
-    text(ctx, 'Feito por IA', 26, H - 24, { size: 13, weight: 600, color: '#7f9bb8', spacing: 1.5 });
+    text(ctx, padOk ? 'Feito por IA  ·  🎮 CTRL ON' : 'Feito por IA', 26, H - 24, { size: 13, weight: 600, color: padOk ? '#7dff9a' : '#7f9bb8', spacing: 1.5 });
 
     this.hud.drawMute(ctx, W, H, !!this.game.audio?.muted, m);
   }

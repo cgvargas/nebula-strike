@@ -2,6 +2,7 @@ import { Config } from '../core/Config.js';
 import { rand } from '../core/Math.js';
 import { Settings } from '../core/Settings.js';
 import { Storage } from '../core/Storage.js';
+import { PlayerInput, DEVICE_SHORT } from '../core/PlayerInput.js';
 import { Background } from '../render/Background.js';
 import { Player } from '../entities/Player.js';
 import { CapturedShip } from '../entities/CapturedShip.js';
@@ -17,25 +18,51 @@ import { Score } from '../systems/Score.js';
 import { Hud } from '../ui/Hud.js';
 import { drawPause, drawNameEntry, drawGameOver, drawRetroGameOver, makePauseButtons, makeGameOverButtons } from '../ui/Screens.js';
 
-// Cena de jogo: ondas, formação, ataques, captura/resgate, nave dupla, mísseis teleguiados,
-// 1 ou 2 jogadores (alternando a cada vida perdida) e registro de nome (4 caracteres) no placar.
+// Cena de jogo unificada:
+//  mode 0: 1 JOGADOR (Teclado+Mouse ou Controle Xbox)
+//  mode 1: 2J ALTERNADOS (um por vez, cada um com sua nave e controle)
+//  mode 2: 2J CO-OP (os 2 simultaneamente na tela: J1 azul + J2 vermelha, controle + teclado/mouse ou 2 controles!)
 export class PlayScene {
-  // ---- estado do jogador ativo (cada jogador tem pontos, vidas, onda e mísseis próprios) ----
+  // Aliases úteis para compatibilidade com depuração/console (`game.scene.player`, `game.scene.score`, ...)
   get ps() { return this.pstate[this.cur]; }
+  get player() { return this.ps.player; }
   get score() { return this.ps.score; }
   get lives() { return this.ps.lives; }
   set lives(v) { this.ps.lives = v; }
-  get kills() { return this.ps.kills; }
-  set kills(v) { this.ps.kills = v; }
-  get shots() { return this.ps.shots; }
-  set shots(v) { this.ps.shots = v; }
-  get landed() { return this.ps.landed; }
-  set landed(v) { this.ps.landed = v; }
+  get laser() { return this.ps.player.laser; }
   get high() { return Math.max(this.hs, ...this.pstate.map((p) => p.score.value)); }
 
+  activeStates() {
+    return this.coop ? this.pstate : [this.pstate[this.cur]];
+  }
+
+  activePlayers() {
+    return this.activeStates().map((s) => s.player);
+  }
+
   makePlayerState(id) {
-    return { id, score: new Score(), lives: Settings.get('lives'), wave: 1, maxWave: 0,
-      kills: 0, shots: 0, landed: 0, pairs: 0, cmdKills: 0, earned: 0 };
+    const dev = id === 0 ? Settings.get('p1Input') : Settings.get('p2Input');
+    const homeX = this.coop ? (id === 0 ? this.world.width * 0.36 : this.world.width * 0.64) : null;
+    const pl = new Player(this.world, id, homeX);
+    pl.style = id; // 0 = J1 azul, 1 = J2 vermelha (asas invertidas + tiro duplo)
+    return {
+      id,
+      score: new Score(),
+      lives: Settings.get('lives'),
+      wave: 1,
+      maxWave: 0,
+      kills: 0,
+      shots: 0,
+      landed: 0,
+      pairs: 0,
+      cmdKills: 0,
+      earned: 0,
+      respawnT: 0,
+      captive: null,
+      player: pl,
+      ctrl: new PlayerInput(this.game.input, this.game.pads, dev),
+      trailT: 0,
+    };
   }
 
   enter(game) {
@@ -44,13 +71,13 @@ export class PlayScene {
     this.ev = game.events;
     this.world = { width: this.r.width, height: this.r.height };
     this.bg = new Background(this.r.width, this.r.height);
-    this.player = new Player(this.world);
-    this.player.style = 0;
     this.particles = new Particles();
     this.formation = new Formation(this.world);
-    this.waves = new WaveManager(this.world, this.formation, this.ev);
+    this.mode = Settings.get('mode');
+    this.coop = this.mode === 2;
+    this.numPlayers = this.mode === 0 ? 1 : 2;
+    this.waves = new WaveManager(this.world, this.formation, this.ev, this.coop);
     this.attackAI = new AttackAI();
-    this.numPlayers = Settings.get('players');
     this.pstate = Array.from({ length: this.numPlayers }, (_, i) => this.makePlayerState(i));
     this.cur = 0;
     this.hs = Storage.getHighScore();
@@ -59,37 +86,34 @@ export class PlayScene {
     this.missiles = [];
     this.texts = [];
     this.bossFx = [];
-    this.captive = null;
     this.danger = null; this.dangerStage = 0; this.retroEnding = false;
-    this.laser = { ammo: 1, active: false, cd: 0, wait: 0, locked: false, beams: [] };
     this.time = 0;
-    this.trailT = 0;
-    this.respawnT = 0;
     this.swapT = -1; this.swapTo = 0;
-    this.overT = -1;          // >=0: contagem para encerrar a partida
+    this.overT = -1;
     this.state = 'playing';   // playing | entry | gameover
     this.gameOverT = 0;
     this.entryQueue = []; this.entryText = ''; this.entryT = 0; this.newRecord = false;
-    this.banner = this.numPlayers === 2 ? { text: 'JOGADOR 1', sub: 'PREPARE-SE', t: 2 } : null;
+    this.banner = this.coop
+      ? { text: 'MODO CO-OP', sub: `J1: ${DEVICE_SHORT[this.pstate[0].ctrl.device]}  ·  J2: ${DEVICE_SHORT[this.pstate[1].ctrl.device]}`, t: 2.6 }
+      : this.numPlayers === 2 ? { text: 'JOGADOR 1', sub: 'PREPARE-SE', t: 2 } : null;
     this.paused = false;
     this.hud = this.hud || new Hud();
     this.hud.reset(0);
     this.pauseButtons = makePauseButtons();
     this.overButtons = makeGameOverButtons();
-    game.input.autoFire = Settings.get('autoFire');
     game.input.textMode = false;
     game.music?.setPaused(false);
     game.music?.play('normal');
 
     if (!this._bound) { // eventos registrados uma única vez
       this._bound = true;
-      window.addEventListener('blur', () => { // pausa automática ao perder o foco
+      window.addEventListener('blur', () => {
         if (this.game.scene === this && this.state === 'playing') {
-          this.paused = true; this.stopLaser(); this.game.music?.setPaused(true);
+          this.paused = true; this.stopAllLasers(); this.game.music?.setPaused(true);
         }
       });
       this.ev.on('waveStart', ({ wave, challenge, boss, guard }) => {
-        this.ps.cmdKills = 0; this.ps.earned = 0;   // mísseis: progresso é por onda
+        for (const s of this.activeStates()) { s.cmdKills = 0; s.earned = 0; }
         if (boss) {
           this.banner = guard
             ? { text: 'REFORÇO INIMIGO!', sub: `${boss.name} entrou em combate`, t: 2.6 }
@@ -97,10 +121,14 @@ export class PlayScene {
           this.bg.speedMul = 2.1;
           this.game.music?.play('boss', boss.id);
           this.ev.emit('bossAlert');
-          this.laser.ammo = 1; this.laser.wait = 0; this.laser.locked = false; this.stopLaser();
-          if (this.ps.pairs < Config.missile.maxPairs) {
-            this.ps.pairs++;
-            this.addText(this.player.x, this.player.y - 64, 'MÍSSEIS +1 PAR', '#ffb347');
+          this.game.pads?.rumbleAll(0.45, 0.7, 320);
+          for (const s of this.activeStates()) {
+            const ls = s.player.laser;
+            ls.ammo = 1; ls.wait = 0; ls.locked = false; this.stopLaser(s.player);
+            if (s.pairs < Config.missile.maxPairs && (s.lives > 0 || s.player.alive)) {
+              s.pairs++;
+              this.addText(s.player.x, s.player.y - 64, 'MÍSSEIS +1 PAR', '#ffb347');
+            }
           }
         } else if (challenge) {
           this.banner = { text: 'FASE DE BÔNUS', sub: 'Sem tiros inimigos: acerte todos os esquadrões!', t: 2.8 };
@@ -124,10 +152,11 @@ export class PlayScene {
               ? `BATALHA FINAL · NÍVEL ${tot}/${tot} (${st.label})`
               : `SHENLONG OMEGA RETORNOU · NÍVEL ${stage + 1}/${tot} (${st.label})`,
         };
-        this.stopLaser();
+        this.stopAllLasers();
         this.game.music?.stop();
         this.bg.speedMul = 2.6;
         this.r.addShake(0.6);
+        this.game.pads?.rumbleAll(0.7, 1.0, 500);
         this.ev.emit('ultimateAlert');
       });
       this.ev.on('ultimateSpawn', ({ boss, stage }) => {
@@ -136,20 +165,26 @@ export class PlayScene {
         this.bg.speedMul = 2.2 + stage * 0.22;
         this.game.music?.play('boss', 3);
         this.game.music?.setIntensity(stage >= 1 ? 2 : 1);
-        this.laser.ammo = 1; this.laser.wait = 0; this.laser.locked = false; this.stopLaser();
-        if (this.ps.pairs < Config.missile.maxPairs) {
-          this.ps.pairs++;
-          this.addText(this.player.x, this.player.y - 64, 'MÍSSEIS +1 PAR', '#ffb34d');
+        for (const s of this.activeStates()) {
+          const ls = s.player.laser;
+          ls.ammo = 1; ls.wait = 0; ls.locked = false; this.stopLaser(s.player);
+          if (s.pairs < Config.missile.maxPairs && (s.lives > 0 || s.player.alive)) {
+            s.pairs++;
+            this.addText(s.player.x, s.player.y - 64, 'MÍSSEIS +1 PAR', '#ffb34d');
+          }
         }
       });
       this.ev.on('bossEnd', ({ boss }) => {
-        this.stopLaser();
+        this.stopAllLasers();
         this.banner = { text: 'BOSS DERROTADO!', sub: `${boss.name} destruído  +${boss.pointsVal.toLocaleString('pt-BR')}`, t: 3.2 };
         this.bg.speedMul = 1;
         this.game.music?.play('normal');
       });
       this.ev.on('challengeEnd', (res) => {
-        this.score.add(res.bonus);
+        // em Co-op divide o bônus igualmente para os jogadores ativos
+        const targets = this.activeStates();
+        const share = Math.round(res.bonus / targets.length);
+        for (const s of targets) s.score.add(share);
         this.banner = {
           text: res.perfect ? 'PERFEITO!' : 'FIM DA FASE DE BÔNUS',
           sub: `Acertos ${res.hits}/${res.total}   Melhor combo ${res.best}   Bônus +${res.bonus}`, t: 3.4,
@@ -163,8 +198,11 @@ export class PlayScene {
     this.r.onResize = (w, h) => {
       this.world.width = w; this.world.height = h;
       this.bg.resize(w, h);
-      this.player.y = h - 130;
-      this.player.x = Math.min(this.player.x, w - this.player.halfWidth);
+      this.pstate.forEach((s, i) => {
+        s.player.y = h - 130;
+        if (this.coop) s.player.homeX = i === 0 ? w * 0.36 : w * 0.64;
+        s.player.x = Math.min(s.player.x, w - s.player.halfWidth);
+      });
     };
   }
 
@@ -173,28 +211,31 @@ export class PlayScene {
     this.game.input.textMode = false;
     this.game.music?.setPaused(false);
     this.game.music?.stop();
-    this.stopLaser();
+    this.stopAllLasers();
     this.ev.emit('beamOff');
   }
 
   update(dt) {
-    const { input, audio } = this.game;
+    const { input, pads, audio } = this.game;
     const click = input.wasPressed('fire');
     const m = this.r.toWorld(input.mouse.x, input.mouse.y);
     const typing = this.state === 'entry';
 
     if (!typing) {
-      if (input.wasPressed('pause') && this.state === 'playing') {
+      if ((input.wasPressed('pause') || pads?.anyPressed('pause')) && this.state === 'playing') {
         this.paused = !this.paused;
-        if (this.paused) this.stopLaser();
+        if (this.paused) this.stopAllLasers();
         this.game.music?.setPaused(this.paused);
       }
-      if (input.wasPressed('mute')) audio?.toggleMute();
+      if (input.wasPressed('mute') || pads?.anyPressed('mute')) audio?.toggleMute();
     }
     if (click && this.hud.hitMute(m)) audio?.toggleMute();
     if (this.paused) {
-      if (click && this.pauseButtons[0].contains(m)) { this.paused = false; this.game.music?.setPaused(false); }
-      else if (click && this.pauseButtons[1].contains(m)) this.game.change('menu');
+      if ((click && this.pauseButtons[0].contains(m)) || pads?.anyPressed('confirm')) {
+        this.paused = false; this.game.music?.setPaused(false);
+      } else if ((click && this.pauseButtons[1].contains(m)) || pads?.anyPressed('back')) {
+        this.game.change('menu');
+      }
       return;
     }
 
@@ -203,7 +244,7 @@ export class PlayScene {
     this.particles.update(dt);
     this.r.updateShake(dt);
     this.texts = this.texts.filter((t) => (t.life -= dt) > 0);
-    // explosões secundárias cinematográficas da morte do boss
+
     for (const fx of this.bossFx) {
       fx.t -= dt;
       if (fx.t <= 0 && !fx.done) {
@@ -220,24 +261,31 @@ export class PlayScene {
     if (this.state === 'gameover') {
       this.gameOverT += dt;
       if (this.gameOverT > 0.8) {
-        if (input.wasPressed('restart') || (click && this.overButtons[0].contains(m))) this.enter(this.game);
-        else if (click && this.overButtons[1].contains(m)) this.game.change('menu');
+        if (input.wasPressed('restart') || pads?.anyPressed('confirm') || (click && this.overButtons[0].contains(m))) this.enter(this.game);
+        else if ((click && this.overButtons[1].contains(m)) || pads?.anyPressed('back')) this.game.change('menu');
       }
       return;
     }
 
-    const p = this.player;
-    this.ps.maxWave = Math.max(this.ps.maxWave, this.waves.wave);
+    const active = this.activeStates();
+    const players = active.map((s) => s.player);
     this.formation.update(dt);
-    const fired = p.update(dt, input, this.bullets);
-    if (fired) { this.ev.emit('playerFire'); this.shots += fired; }
-    if (p.alive) {
-      this.emitThrusters(dt);
-      if (input.wasPressed('missile')) this.launchMissiles();
-    } else if (this.swapT >= 0) {
-      if ((this.swapT -= dt) < 0) { this.swapT = -1; this.switchPlayer(); }
-    } else if (this.lives > 0 && (this.respawnT -= dt) <= 0) p.respawn();
-    if (p.justDocked) this.onDocked();
+
+    for (const s of active) {
+      s.maxWave = Math.max(s.maxWave, this.waves.wave);
+      const actions = s.ctrl.pollActions();
+      const fired = s.player.update(dt, s.ctrl, this.bullets);
+      if (fired) { this.ev.emit('playerFire'); s.shots += fired; }
+      if (s.player.alive) {
+        this.emitThrusters(dt, s);
+        if (actions.missile) this.launchMissiles(s);
+      } else if (!this.coop && this.swapT >= 0) {
+        if ((this.swapT -= dt) < 0) { this.swapT = -1; this.switchPlayer(); break; }
+      } else if (s.lives > 0 && (s.respawnT -= dt) <= 0) {
+        s.player.respawn();
+      }
+      if (s.player.justDocked) this.onDocked(s.player);
+    }
 
     if (this.danger) {
       this.danger.t += dt;
@@ -250,22 +298,22 @@ export class PlayScene {
     }
 
     this.waves.update(dt, this.enemies);
-    const ctx = { world: this.world, player: p, bullets: this.bullets, ev: this.ev };
+    const ctx = { world: this.world, player: players[0], players, bullets: this.bullets, ev: this.ev };
     for (const e of this.enemies) {
       e.update(dt, ctx);
       if (e.isUltimate && e.retreatDone) e.dead = true;
     }
-    const rules = { canCapture: this.canCapture() };
-    this.attackAI.update(dt, this.enemies, p, this.world, this.waves.params, rules);
+    const rules = { canCapture: this.canAnyCapture() };
+    this.attackAI.update(dt, this.enemies, players, this.world, this.waves.params, rules);
     this.updateCapture(dt);
-    this.updateLaser(dt, input);
+    for (const s of active) this.updateLaser(dt, s);
     for (const b of this.bullets) b.update(dt, this.world);
     this.updateMissiles(dt);
 
     Collision.bulletsVsEnemies(this.bullets, this.enemies, (b, e, segIdx) => this.onEnemyHit(b, e, segIdx));
     this.bulletsVsCaptive();
-    Collision.bulletsVsPlayer(this.bullets, p, (b, c) => { b.dead = true; this.hitPlayer(c); });
-    Collision.enemiesVsPlayer(this.enemies, p, (e, c) => { this.killEnemy(e, false); this.hitPlayer(c); });
+    Collision.bulletsVsPlayers(this.bullets, players, (b, pl, c) => { b.dead = true; this.hitPlayer(this.pstate[pl.id], c); });
+    Collision.enemiesVsPlayers(this.enemies, players, (e, pl, c) => { this.killEnemy(e, false, pl.id); this.hitPlayer(this.pstate[pl.id], c); });
 
     this.bullets = this.bullets.filter((b) => !b.dead);
     this.missiles = this.missiles.filter((mi) => !mi.dead);
@@ -275,24 +323,30 @@ export class PlayScene {
     if (this.overT >= 0 && (this.overT -= dt) < 0) this.beginEntries();
   }
 
+  ownerState(pid) {
+    if (pid >= 0 && this.pstate[pid]) return this.pstate[pid];
+    return this.pstate[this.cur];
+  }
+
   // ---------- Combate ----------
 
   onEnemyHit(b, e, segIdx = 0) {
     b.dead = true;
-    this.landed++;
-    this.damageEnemy(e, b.damage, b.x, b.y, segIdx);
+    this.ownerState(b.pid).landed++;
+    this.damageEnemy(e, b.damage, b.x, b.y, segIdx, b.pid);
   }
 
-  damageEnemy(e, dmg, x, y, segIdx = 0) {
+  damageEnemy(e, dmg, x, y, segIdx = 0, pid = -1) {
     const res = e.hit(dmg, segIdx);
     this.particles.hit(x, y, e.color);
-    if (res === 'dead') this.killEnemy(e);
-    else if (res === 'retreat') this.onUltimateRetreat(e);
+    if (res === 'dead') this.killEnemy(e, true, pid);
+    else if (res === 'retreat') this.onUltimateRetreat(e, pid);
     else if (res === 'phase') {
       this.particles.explosion(e.x, e.y, 1.9, e.color2);
       this.particles.shockwave(e.x, e.y, 260, e.color2);
       this.particles.shockwave(e.x, e.y, 160, '#ffffff');
       this.r.addShake(0.65);
+      this.game.pads?.rumbleAll(0.6, 0.9, 360);
       this.banner = { text: 'SOBRECARGA!', sub: `${e.name} · FASE 2`, t: 1.9 };
       this.game.music?.setIntensity(2);
       this.ev.emit('bossPhase');
@@ -307,12 +361,16 @@ export class PlayScene {
     } else this.ev.emit('enemyHit');
   }
 
-  // Barra 1, 2 ou 3 da serpente zerou: explosões pelo corpo, ela recua e entra o Boss 1, 2 ou 3!
-  onUltimateRetreat(e) {
-    this.stopLaser();
+  onUltimateRetreat(e, pid = -1) {
+    this.stopAllLasers();
     for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true;
     const nextDef = Config.boss.defs[e.stage % Config.boss.defs.length];
-    this.score.add(Config.ultimate.pointsPerStage);
+    if (this.coop) {
+      const share = Math.round(Config.ultimate.pointsPerStage / 2);
+      for (const s of this.pstate) s.score.add(share);
+    } else {
+      this.ownerState(pid).score.add(Config.ultimate.pointsPerStage);
+    }
     this.addText(e.x, e.y - 40, `+${Config.ultimate.pointsPerStage.toLocaleString('pt-BR')}`, e.color);
     this.banner = { text: 'SERPENTE RECUANDO!', sub: `${nextDef.name} SE APROXIMA!`, t: 2.3 };
     this.particles.shockwave(e.x, e.y, 260, e.color);
@@ -322,34 +380,35 @@ export class PlayScene {
       this.bossFx.push({ t: 0.06 * i, x: s.x, y: s.y, size: 1.1, color: i % 4 ? e.color : e.color2 });
     }
     this.r.addShake(0.8);
+    this.game.pads?.rumbleAll(0.7, 1.0, 480);
     this.ev.emit('ultimateRetreat');
   }
 
-  killEnemy(e, award = true) {
+  killEnemy(e, award = true, pid = -1) {
     e.dead = true;
+    const os = this.ownerState(pid);
     if (award) {
       const pts = e.runner ? this.waves.stage?.onKill() ?? 0 : e.points();
-      this.score.add(pts);
+      if (this.coop && e.isBoss && !e.isUltimate) {
+        const share = Math.round(pts / 2);
+        for (const s of this.pstate) s.score.add(share);
+      } else {
+        os.score.add(pts);
+      }
       this.addText(e.x, e.y - 20, String(pts), e.color);
-      if (e.kind === 'commander' && !e.runner) this.onCommanderKill(e);
+      if (e.kind === 'commander' && !e.runner) this.onCommanderKill(e, os);
     }
-    this.kills++;
+    os.kills++;
     this.particles.explosion(e.x, e.y, e.explosionSize, e.color);
     this.r.addShake(e.shake);
+
     if (e.isUltimate) {
-      // Última barra derrotada! Super cascata de explosões da cabeça até a cauda -> Game Over anos 80!
-      this.stopLaser();
+      this.stopAllLasers();
       for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true;
       this.particles.shockwave(e.x, e.y, 440, '#ffffff');
       this.particles.shockwave(e.x, e.y, 320, e.color);
       e.segments.forEach((s, i) => {
-        this.bossFx.push({
-          t: 0.1 * (i + 1),
-          x: s.x,
-          y: s.y,
-          size: i === 0 ? 2.4 : 1.35,
-          color: i % 2 ? e.color2 : e.color,
-        });
+        this.bossFx.push({ t: 0.1 * (i + 1), x: s.x, y: s.y, size: i === 0 ? 2.4 : 1.35, color: i % 2 ? e.color2 : e.color });
       });
       this.waves.state = 'ultimate_finale';
       this.waves.boss = null;
@@ -357,10 +416,11 @@ export class PlayScene {
       this.banner = { text: 'SHENLONG OMEGA DESTRUÍDO!', sub: `BÔNUS FINAL +${Config.ultimate.finalBonus.toLocaleString('pt-BR')}`, t: 3.0 };
       this.retroEnding = true;
       this.overT = 3.2;
+      this.game.pads?.rumbleAll(0.9, 1.0, 700);
       this.ev.emit('bossDefeated');
     } else if (e.isBoss) {
-      this.stopLaser();
-      for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true; // limpa os tiros do boss
+      this.stopAllLasers();
+      for (const b of this.bullets) if (b.owner === 'enemy') b.dead = true;
       this.particles.shockwave(e.x, e.y, 380, '#ffffff');
       this.particles.shockwave(e.x, e.y, 260, e.color);
       for (let i = 0; i < 7; i++) {
@@ -372,6 +432,7 @@ export class PlayScene {
           color: i % 2 ? e.color2 : '#ffd34d',
         });
       }
+      this.game.pads?.rumbleAll(0.7, 1.0, 500);
       this.ev.emit('bossDefeated');
     } else {
       this.ev.emit('enemyKilled', { size: e.explosionSize });
@@ -381,20 +442,27 @@ export class PlayScene {
     if (e.captive) this.resolveCaptive(e);
   }
 
-  // ---------- Laser contínuo (somente em Boss, ESPAÇO) ----------
+  // ---------- Laser contínuo (somente em Boss, por jogador) ----------
 
-  stopLaser() {
-    if (this.laser.active) { this.laser.active = false; this.ev.emit('laserOff'); }
-    this.laser.beams = [];
+  stopLaser(pl) {
+    const ls = pl.laser;
+    if (ls.active) {
+      ls.active = false;
+      if (!this.activePlayers().some((p) => p.laser.active)) this.ev.emit('laserOff');
+    }
+    ls.beams = [];
   }
 
-  updateLaser(dt, input) {
-    const L = Config.laser, ls = this.laser, p = this.player, boss = this.waves.boss;
-    const canUse = boss && !boss.dead && p.alive && this.state === 'playing';
-    const want = input.isDown('laser');
-    if (!want) ls.locked = false; // só volta a disparar após soltar e pressionar de novo ao zerar
+  stopAllLasers() {
+    for (const s of this.pstate) this.stopLaser(s.player);
+  }
 
-    if (!canUse) { this.stopLaser(); return; }
+  updateLaser(dt, ps) {
+    const L = Config.laser, p = ps.player, ls = p.laser, boss = this.waves.boss;
+    const canUse = boss && !boss.dead && p.alive && this.state === 'playing';
+    const want = ps.ctrl.holdingLaser;
+    if (!want) ls.locked = false;
+    if (!canUse) { this.stopLaser(p); return; }
 
     if (want && ls.ammo > 0 && !ls.locked) {
       if (!ls.active) { ls.active = true; this.ev.emit('laserOn'); }
@@ -403,12 +471,11 @@ export class PlayScene {
 
       ls.beams = [];
       const y0 = p.y - 42;
-      let hitCount = 0;
+      let hitCount = 0, hitSeg = 0;
       ls.cd -= dt;
       const tick = ls.cd <= 0;
       if (tick) ls.cd = L.tickRate;
 
-      let hitSeg = 0;
       for (const o of p.offsets) {
         const bx = p.x + o;
         const h = LaserBeam.hitY(bx, y0, boss);
@@ -416,7 +483,6 @@ export class PlayScene {
         if (h.hit) {
           hitCount++;
           hitSeg = h.segIdx ?? 0;
-          // faíscas contínuas saindo do ponto de impacto no casco do boss
           if (Math.random() < 0.75) {
             const side = Math.random() < 0.5 ? -1 : 1;
             this.particles.spawn({
@@ -433,23 +499,23 @@ export class PlayScene {
         }
       }
       if (hitCount > 0 && tick) {
-        this.damageEnemySilent(boss, L.dps * L.tickRate * hitCount, hitSeg);
+        this.damageEnemySilent(boss, L.dps * L.tickRate * hitCount, hitSeg, ps.id);
         this.r.addShake(0.035);
+        ps.ctrl.rumble(0.12, 0.08, 90);
       }
-      if (ls.ammo <= 0) { ls.locked = true; this.stopLaser(); }
+      if (ls.ammo <= 0) { ls.locked = true; this.stopLaser(p); }
     } else {
-      this.stopLaser();
+      this.stopLaser(p);
       if (ls.wait > 0) ls.wait -= dt;
       else ls.ammo = Math.min(1, ls.ammo + L.recharge * dt);
     }
   }
 
-  // Dano contínuo do laser sem poluir a tela com centenas de sons de hit por segundo.
-  damageEnemySilent(e, dmg, segIdx = 0) {
+  damageEnemySilent(e, dmg, segIdx = 0, pid = -1) {
     if (e.dead) return;
     const res = e.hit(dmg, segIdx);
-    if (res === 'dead') this.killEnemy(e);
-    else if (res === 'retreat') this.onUltimateRetreat(e);
+    if (res === 'dead') this.killEnemy(e, true, pid);
+    else if (res === 'retreat') this.onUltimateRetreat(e, pid);
     else if (res === 'phase') {
       this.particles.explosion(e.x, e.y, 1.9, e.color2);
       this.particles.shockwave(e.x, e.y, 260, e.color2);
@@ -463,9 +529,8 @@ export class PlayScene {
 
   // ---------- Mísseis teleguiados ----------
 
-  // A cada `killsPerPair` Commanders (naves do topo) abatidos na onda: +1 par (máx. `pairsPerWave` por onda).
-  onCommanderKill(e) {
-    const M = Config.missile, ps = this.ps;
+  onCommanderKill(e, ps) {
+    const M = Config.missile;
     ps.cmdKills++;
     if (ps.cmdKills % M.killsPerPair === 0 && ps.earned < M.pairsPerWave) {
       ps.earned++;
@@ -475,18 +540,19 @@ export class PlayScene {
     }
   }
 
-  launchMissiles() {
-    const p = this.player, ps = this.ps;
+  launchMissiles(ps = this.ps) {
+    const p = ps.player;
     if (!p.alive || ps.pairs <= 0) return;
     ps.pairs--;
     const taken = new Set(), reach = 14 + (p.dual ? Config.capture.dualOffset : 0);
     for (const side of [-1, 1]) {
-      const m = new Missile(p.x + side * reach, p.y - 24, side);
+      const m = new Missile(p.x + side * reach, p.y - 24, side, ps.id);
       m.pickTarget(this.enemies, taken);
       this.missiles.push(m);
       this.particles.spawn({ type: 'glow', x: m.x, y: m.y, size: 34, life: 0.18, color: '#ffb347', alpha: 0.9 });
     }
     this.r.addShake(0.08);
+    ps.ctrl.rumble(0.25, 0.4, 120);
     this.ev.emit('missileLaunch');
   }
 
@@ -494,7 +560,6 @@ export class PlayScene {
     for (const m of this.missiles) {
       m.update(dt, this.enemies, this.world);
       if (m.dead) continue;
-      // rastro de fogo e fumaça
       this.particles.spawn({ type: 'glow', x: m.x - Math.cos(m.angle) * 14, y: m.y - Math.sin(m.angle) * 14,
         vx: rand(-20, 20), vy: rand(-20, 20), life: rand(0.18, 0.3), size: rand(7, 11), color: '#ffb347', alpha: 0.6 });
       if (Math.random() < 0.35) {
@@ -510,7 +575,7 @@ export class PlayScene {
   }
 
   detonate(m, target, segIdx = 0) {
-    const M = Config.missile;
+    const M = Config.missile, pid = m.pid ?? -1;
     m.dead = true;
     this.particles.explosion(m.x, m.y, 0.8, '#ffb347');
     this.particles.shockwave(m.x, m.y, M.splashRadius * 1.3, '#ffb347');
@@ -518,77 +583,79 @@ export class PlayScene {
     this.ev.emit('missileHit');
     // Míssil teleguiado destrói Commanders (naves do topo) na hora, atravessando o escudo!
     const dmg = target.kind === 'commander' && !target.runner ? target.hp + 1 : M.damage;
-    this.damageEnemy(target, dmg, m.x, m.y, segIdx);
-    for (const o of this.enemies) { // dano em área nos vizinhos
+    this.damageEnemy(target, dmg, m.x, m.y, segIdx, pid);
+    for (const o of this.enemies) {
       if (o === target || o.dead || !o.alive) continue;
-      if (overlap(m.x, m.y, M.splashRadius, o.x, o.y, o.radius)) this.damageEnemy(o, M.splash, o.x, o.y);
+      if (overlap(m.x, m.y, M.splashRadius, o.x, o.y, o.radius)) this.damageEnemy(o, M.splash, o.x, o.y, 0, pid);
     }
   }
 
   // ---------- Captura / resgate ----------
 
-  // Commander destruído carregando a nave capturada:
-  // em ataque (mergulhando / capturando) -> libertada; caso contrário (em formação / voltando) -> perdida.
   resolveCaptive(cmd) {
     const cap = cmd.captive;
+    const owner = this.pstate[cap.ownerId] || this.ps;
     if (['attacking', 'capturing', 'beaming'].includes(cmd.state)) {
       cap.release();
-      this.score.add(Config.capture.rescueScore);
+      owner.score.add(Config.capture.rescueScore);
       this.addText(cap.x, cap.y - 30, `RESGATE +${Config.capture.rescueScore}`, '#ffd34d');
       this.particles.shockwave(cap.x, cap.y, 120, '#33e6ff');
       this.particles.hit(cap.x, cap.y, '#33e6ff');
       this.ev.emit('rescued');
     } else {
-      this.loseCaptive();
+      this.loseCaptive(cap);
     }
   }
 
-  loseCaptive() {
-    const cap = this.captive;
+  loseCaptive(cap) {
     if (!cap) return;
+    const owner = this.pstate[cap.ownerId];
     cap.lose();
-    this.captive = null;
+    if (owner && owner.captive === cap) owner.captive = null;
     this.particles.explosion(cap.x, cap.y, 1.2, '#ff3d6e');
     this.r.addShake(0.25);
     this.ev.emit('enemyKilled', { size: 1 });
   }
 
-  // Tiros do jogador acertando a nave prisioneira a destroem.
   bulletsVsCaptive() {
-    const cap = this.captive;
-    if (!cap || cap.state !== 'held') return;
-    for (const b of this.bullets) {
-      if (b.dead || b.owner !== 'player') continue;
-      if (overlap(b.x, b.y, b.radius, cap.x, cap.y, cap.radius)) { b.dead = true; this.loseCaptive(); return; }
+    for (const s of this.activeStates()) {
+      const cap = s.captive;
+      if (!cap || cap.state !== 'held') continue;
+      for (const b of this.bullets) {
+        if (b.dead || b.owner !== 'player') continue;
+        if (overlap(b.x, b.y, b.radius, cap.x, cap.y, cap.radius)) { b.dead = true; this.loseCaptive(cap); break; }
+      }
     }
   }
 
-  // Nave dupla perde só o casco atingido; nave simples perde uma vida.
-  hitPlayer(c) {
-    const p = this.player;
+  // ---------- Dano e vidas ----------
+
+  hitPlayer(ps, c) {
+    const p = ps.player;
     if (p.dual) {
       const lost = p.loseShip(c.idx);
-      this.particles.explosion(lost.x, lost.y, 1.4, '#33e6ff');
+      this.particles.explosion(lost.x, lost.y, 1.4, ps.id === 1 ? '#ff334b' : '#33e6ff');
       this.particles.shockwave(lost.x, lost.y, 160, '#ffffff');
       this.r.addShake(0.6);
+      ps.ctrl.rumble(0.6, 0.8, 220);
       this.ev.emit('playerHit');
       return;
     }
-    this.destroyPlayer();
+    this.destroyPlayer(ps);
   }
 
-  destroyPlayer() {
-    const p = this.player;
+  destroyPlayer(ps = this.ps) {
+    const p = ps.player;
+    this.stopLaser(p);
     p.destroy();
-    this.particles.explosion(p.x, p.y, 2, '#33e6ff');
+    this.particles.explosion(p.x, p.y, 2, ps.id === 1 ? '#ff334b' : '#33e6ff');
     this.particles.shockwave(p.x, p.y, 260, '#ffffff');
     this.r.addShake(1);
+    ps.ctrl.rumble(0.85, 1.0, 360);
     this.ev.emit('playerHit');
-    this.lives--;
-    this.afterDeath();
+    ps.lives--;
+    this.afterDeath(ps);
   }
-
-  // ---------- 2 jogadores (um por vez) ----------
 
   otherAlive() {
     if (this.numPlayers < 2) return -1;
@@ -596,35 +663,41 @@ export class PlayScene {
     return this.pstate[o].lives > 0 ? o : -1;
   }
 
-  // Depois de perder uma vida: passa a vez ao outro jogador (se ele ainda tem vidas), continua ou encerra.
-  afterDeath() {
+  afterDeath(ps) {
+    if (this.coop) {
+      if (ps.lives > 0) ps.respawnT = Config.player.respawn;
+      else if (this.pstate.every((s) => s.lives <= 0 && !s.player.alive)) this.overT = 1.6;
+      return;
+    }
     const other = this.otherAlive();
     if (other >= 0) { this.swapT = Config.player.respawn + 0.8; this.swapTo = other; }
-    else if (this.lives > 0) this.respawnT = Config.player.respawn;
+    else if (ps.lives > 0) ps.respawnT = Config.player.respawn;
     else this.overT = 1.6;
   }
 
   switchPlayer() {
+    this.stopAllLasers();
     for (const e of this.enemies) if (e.beamOn) { e.beamOn = false; this.ev.emit('beamOff'); }
     this.ps.wave = Math.max(1, this.waves.state === 'active' ? this.waves.wave : this.waves.wave + 1);
-    this.enemies = []; this.bullets = []; this.missiles = []; this.captive = null;
+    this.enemies = []; this.bullets = []; this.missiles = [];
+    this.pstate.forEach((s) => { s.captive = null; });
     this.cur = this.swapTo;
     this.danger = null;
-    this.waves.wave = this.ps.wave - 1;      // o jogador retoma (recomeça) a onda em que estava
+    this.waves.wave = this.ps.wave - 1;
     this.waves.state = 'intermission'; this.waves.timer = 2.6; this.waves.stage = null; this.waves.boss = null;
     this.waves.ultActive = false; this.waves.ultStage = 0;
     this.attackAI.reset();
-    this.player.style = this.cur;
     this.player.respawn();
     this.hud.reset(this.score.value);
     this.bg.speedMul = 1;
     this.game.music?.play('normal');
-    this.banner = { text: `JOGADOR ${this.cur + 1}`, sub: 'PREPARE-SE', t: 2.4 };
+    this.banner = { text: `JOGADOR ${this.cur + 1}`, sub: `PREPARE-SE  (${DEVICE_SHORT[this.ps.ctrl.device]})`, t: 2.4 };
   }
 
   // ---------- Fim de jogo e nomes ----------
 
   beginEntries() {
+    this.stopAllLasers();
     this.game.music?.stop();
     this.entryQueue = this.pstate.filter((p) => Storage.qualifies(p.score.value)).map((p) => p.id);
     this.gameOverT = 0;
@@ -666,34 +739,40 @@ export class PlayScene {
 
   // ---------- Captura (raio trator) ----------
 
-  canBeCaptured() {
-    const p = this.player;
-    return p.vulnerable && !p.dual && !p.dock && this.lives >= 2;
+  canPlayerBeCaptured(ps) {
+    const p = ps.player;
+    return p.vulnerable && !p.dual && !p.dock && ps.lives >= 2 && !ps.captive;
   }
 
-  canCapture() {
-    return this.canBeCaptured() && !this.captive && this.waves.wave >= Config.capture.minWave
-      && !this.enemies.some((e) => e.state === 'capturing' || e.state === 'beaming');
+  canAnyCapture() {
+    return this.waves.wave >= Config.capture.minWave
+      && !this.enemies.some((e) => e.state === 'capturing' || e.state === 'beaming')
+      && this.activeStates().some((s) => this.canPlayerBeCaptured(s));
   }
 
   updateCapture(dt) {
-    const p = this.player;
+    const active = this.activeStates();
+    const players = active.map((s) => s.player);
     for (const e of this.enemies) {
       if (!(e.beamAmount > 0.05)) continue;
       this.beamParticles(e);
-      if (this.captive || !this.canBeCaptured()) continue;
-      for (const c of p.hitCircles) {
-        if (TractorBeam.contains(e, c.x, c.y)) { this.startCapture(e); break; }
+      if (e.captive) continue;
+      for (const s of active) {
+        if (!this.canPlayerBeCaptured(s)) continue;
+        if (s.player.hitCircles.some((c) => TractorBeam.contains(e, c.x, c.y))) {
+          this.startCapture(e, s); break;
+        }
       }
     }
-    const cap = this.captive;
-    if (cap) {
-      cap.update(dt, { player: p, world: this.world, ev: this.ev });
+    for (const s of active) {
+      const cap = s.captive;
+      if (!cap) continue;
+      cap.update(dt, { player: s.player, players, world: this.world, ev: this.ev });
       if (cap.state === 'pulled' && Math.random() < 0.3) {
         this.particles.spawn({ type: 'glow', x: cap.x + rand(-10, 10), y: cap.y + rand(-10, 10), vx: rand(-20, 20), vy: rand(-60, 20),
           life: rand(0.3, 0.5), size: rand(10, 16), color: '#ff3d6e', alpha: 0.6 });
       }
-      if (cap.dead && cap.state !== 'held') this.captive = null;
+      if (cap.dead && cap.state !== 'held') s.captive = null;
     }
   }
 
@@ -704,22 +783,23 @@ export class PlayScene {
       life: rand(0.3, 0.6), size: rand(6, 11), color: Math.random() < 0.5 ? '#8ff3ff' : '#c49bff', alpha: 0.7 });
   }
 
-  startCapture(cmd) {
-    const p = this.player;
-    const cap = new CapturedShip(p.x, p.y, cmd, p.style);
-    cmd.captive = cap; this.captive = cap;
+  startCapture(cmd, ps) {
+    const p = ps.player;
+    this.stopLaser(p);
+    const cap = new CapturedShip(p.x, p.y, cmd, p.style, ps.id);
+    cmd.captive = cap; ps.captive = cap;
     p.destroy();
-    this.lives--;                                   // a nave capturada conta como vida perdida
-    this.respawnT = Config.player.respawn + 1.8;
+    ps.lives--;
+    ps.respawnT = Config.player.respawn + 1.8;
     this.particles.shockwave(p.x, p.y, 130, '#ff3d6e');
     this.r.addShake(0.25);
+    ps.ctrl.rumble(0.5, 0.5, 300);
     this.ev.emit('captured');
   }
 
-  onDocked() {
-    const p = this.player;
+  onDocked(p) {
     p.justDocked = false;
-    this.particles.shockwave(p.x, p.y, 240, '#33e6ff');
+    this.particles.shockwave(p.x, p.y, 240, p.style === 1 ? '#ff334b' : '#33e6ff');
     this.particles.shockwave(p.x, p.y, 150, '#ffffff');
     for (const o of p.ships) this.particles.hit(p.x + o, p.y - 20, '#9ff6ff', 1);
     this.r.addShake(0.2);
@@ -728,11 +808,11 @@ export class PlayScene {
 
   addText(x, y, text, color) { this.texts.push({ x, y, life: 1.1, max: 1.1, text, color }); }
 
-  emitThrusters(dt) {
-    this.trailT -= dt;
-    if (this.trailT > 0) return;
-    this.trailT = 0.014;
-    const p = this.player;
+  emitThrusters(dt, ps) {
+    ps.trailT -= dt;
+    if (ps.trailT > 0) return;
+    ps.trailT = 0.014;
+    const p = ps.player;
     const tCol = p.style === 1 ? '#ffd34d' : '#4dd2ff';
     for (const o of p.offsets) for (const sx of [-11, 11]) {
       const life = rand(0.25, 0.42);
@@ -749,11 +829,13 @@ export class PlayScene {
     this.bg.render(ctx);
     for (const e of this.enemies) if (e.beamAmount > 0.01) TractorBeam.render(ctx, e, this.time);
     for (const e of this.enemies) e.render(ctx, alpha);
-    this.captive?.render(ctx);
+    for (const s of this.activeStates()) s.captive?.render(ctx);
     for (const b of this.bullets) b.render(ctx, alpha);
     for (const m of this.missiles) m.render(ctx, alpha);
-    for (const bm of this.laser.beams) LaserBeam.render(ctx, bm.x, bm.y0, bm.endY, bm.hit, this.time);
-    this.player.render(ctx, alpha);
+    for (const s of this.activeStates()) {
+      for (const bm of s.player.laser.beams) LaserBeam.render(ctx, bm.x, bm.y0, bm.endY, bm.hit, this.time);
+    }
+    for (const s of this.activeStates()) s.player.render(ctx, alpha);
     this.particles.render(ctx);
     r.bloom();
     this.renderUi(ctx);
@@ -763,18 +845,44 @@ export class PlayScene {
     const r = this.r, input = this.game.input;
     const mouse = r.toWorld(input.mouse.x, input.mouse.y);
     const two = this.numPlayers === 2;
-    this.hud.update(1 / 60, this.score.value);
-    this.hud.render(ctx, {
-      W: r.width, H: r.height, texts: this.texts, banner: this.banner,
-      scoreLabel: two ? `JOGADOR ${this.cur + 1}` : 'PONTOS',
-      other: two ? { label: `J${2 - this.cur}`, value: this.pstate[1 - this.cur].score.value } : null,
-      high: this.high, wave: this.waves.wave, stage: this.waves.stage, boss: this.waves.boss,
-      danger: this.danger,
-      laser: this.waves.boss ? { ammo: this.laser.ammo, active: this.laser.active } : null,
-      dual: this.player.dual, lives: this.lives, playerAlive: this.player.alive, playerStyle: this.player.style,
-      missiles: { pairs: this.ps.pairs, progress: this.ps.cmdKills % Config.missile.killsPerPair, t: this.time },
-      autoFire: input.autoFire, fps: this.game.fps, muted: !!this.game.audio?.muted, mouse,
-    });
+    const boss = this.waves.boss;
+
+    if (this.coop) {
+      this.hud.update(1 / 60, [this.pstate[0].score.value, this.pstate[1].score.value]);
+      const coopBars = this.pstate.map((s) => ({
+        id: s.id,
+        style: s.player.style,
+        lives: s.lives,
+        alive: s.player.alive,
+        dual: s.player.dual,
+        deviceShort: DEVICE_SHORT[s.ctrl.device] || 'KB+M',
+        missiles: { pairs: s.pairs, progress: s.cmdKills % Config.missile.killsPerPair, t: this.time },
+        laser: boss ? { ammo: s.player.laser.ammo, active: s.player.laser.active } : null,
+      }));
+      this.hud.render(ctx, {
+        W: r.width, H: r.height, coop: true, coopBars,
+        texts: this.texts, banner: this.banner, danger: this.danger,
+        high: this.high, wave: this.waves.wave, stage: this.waves.stage, boss,
+        fps: this.game.fps, muted: !!this.game.audio?.muted, mouse,
+      });
+    } else {
+      const ps = this.ps;
+      this.hud.update(1 / 60, ps.score.value);
+      this.hud.render(ctx, {
+        W: r.width, H: r.height, coop: false,
+        texts: this.texts, banner: this.banner,
+        scoreLabel: two ? `JOGADOR ${this.cur + 1}` : 'PONTOS',
+        other: two ? { label: `J${2 - this.cur}`, value: this.pstate[1 - this.cur].score.value } : null,
+        high: this.high, wave: this.waves.wave, stage: this.waves.stage, boss,
+        danger: this.danger,
+        laser: boss ? { ammo: ps.player.laser.ammo, active: ps.player.laser.active } : null,
+        dual: ps.player.dual, lives: ps.lives, playerAlive: ps.player.alive, playerStyle: ps.player.style,
+        deviceShort: DEVICE_SHORT[ps.ctrl.device] || 'KB+M',
+        missiles: { pairs: ps.pairs, progress: ps.cmdKills % Config.missile.killsPerPair, t: this.time },
+        autoFire: ps.ctrl.autoFire, fps: this.game.fps, muted: !!this.game.audio?.muted, mouse,
+      });
+    }
+
     if (this.paused) drawPause(ctx, r, this.pauseButtons, mouse);
     else if (this.state === 'entry') {
       const id = this.entryQueue[0];

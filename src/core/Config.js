@@ -134,6 +134,11 @@ export const Config = {
     rescueScore: 1000,
   },
 
+  // Balanceamento do modo 2 Jogadores Simultâneos (Co-op)
+  coop: {
+    bossHpMul: 1.5,       // +50% HP nos Bosses e Ultimate com 2 naves atirando juntas
+  },
+
   fx: {
     bloom: true,
     bloomStrength: 0.6,

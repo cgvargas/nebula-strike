@@ -6,12 +6,13 @@ const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Míssil teleguiado: sai em leque, acelera e curva (taxa de giro limitada) em direção ao alvo.
 export class Missile {
-  constructor(x, y, side) {
+  constructor(x, y, side, pid = -1) {
     this.x = this.px = x; this.y = this.py = y;
     this.angle = -Math.PI / 2 + side * 0.55;   // sobe abrindo para o lado
     this.speed = Config.missile.speed0;
     this.t = 0; this.time = Math.random() * 10;
     this.target = null;
+    this.pid = pid;
     this.radius = 9;
     this.dead = false;
   }

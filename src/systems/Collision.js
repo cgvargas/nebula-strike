@@ -19,7 +19,7 @@ export const Collision = {
     }
   },
 
-  // tiros inimigos x nave do jogador
+  // tiros inimigos x um jogador
   bulletsVsPlayer(bullets, player, cb) {
     if (!player.vulnerable) return;
     for (const b of bullets) {
@@ -30,7 +30,22 @@ export const Collision = {
     }
   },
 
-  // inimigos x nave do jogador (colisão corpo a corpo)
+  // tiros inimigos x lista de jogadores (Co-op simultâneo)
+  bulletsVsPlayers(bullets, players, cb) {
+    for (const b of bullets) {
+      if (b.dead || b.owner !== 'enemy') continue;
+      for (const pl of players) {
+        if (!pl.vulnerable) continue;
+        let hit = false;
+        for (const c of pl.hitCircles) {
+          if (overlap(b.x, b.y, b.radius, c.x, c.y, c.r)) { cb(b, pl, c); hit = true; break; }
+        }
+        if (hit) break;
+      }
+    }
+  },
+
+  // inimigos x um jogador (colisão corpo a corpo)
   enemiesVsPlayer(enemies, player, cb) {
     if (!player.vulnerable) return;
     for (const e of enemies) {
@@ -38,6 +53,20 @@ export const Collision = {
       for (const c of player.hitCircles) {
         const hit = e.hitCircle ? e.hitCircle(c.x, c.y, c.r) >= 0 : overlap(e.x, e.y, e.radius, c.x, c.y, c.r);
         if (hit) { cb(e, c); return; }
+      }
+    }
+  },
+
+  // inimigos x lista de jogadores (Co-op simultâneo)
+  enemiesVsPlayers(enemies, players, cb) {
+    for (const e of enemies) {
+      if (e.dead || !e.alive || e.harmless) continue;
+      for (const pl of players) {
+        if (!pl.vulnerable) continue;
+        for (const c of pl.hitCircles) {
+          const hit = e.hitCircle ? e.hitCircle(c.x, c.y, c.r) >= 0 : overlap(e.x, e.y, e.radius, c.x, c.y, c.r);
+          if (hit) { cb(e, pl, c); return; }
+        }
       }
     }
   },
