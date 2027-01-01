@@ -7,6 +7,7 @@ import { Background } from '../render/Background.js';
 import { Player } from '../entities/Player.js';
 import { CapturedShip } from '../entities/CapturedShip.js';
 import { Missile } from '../entities/Missile.js';
+import { FireworkBomb } from '../entities/FireworkBomb.js';
 import { Particles } from '../systems/Particles.js';
 import { Formation } from '../systems/Formation.js';
 import { WaveManager } from '../systems/WaveManager.js';
@@ -55,6 +56,7 @@ export class PlayScene {
       shots: 0,
       landed: 0,
       pairs: 0,
+      bombs: 0,
       cmdKills: 0,
       earned: 0,
       respawnT: 0,
@@ -84,8 +86,10 @@ export class PlayScene {
     this.enemies = [];
     this.bullets = [];
     this.missiles = [];
+    this.bombs = [];
     this.texts = [];
     this.bossFx = [];
+    this.screenFlash = 0;
     this.danger = null; this.dangerStage = 0; this.retroEnding = false;
     this.time = 0;
     this.swapT = -1; this.swapTo = 0;
@@ -185,11 +189,17 @@ export class PlayScene {
         const targets = this.activeStates();
         const share = Math.round(res.bonus / targets.length);
         for (const s of targets) s.score.add(share);
+        const pct = res.total ? res.hits / res.total : 0;
+        let prize = '';
+        if (pct > Config.bomb.minAccuracy) {
+          for (const s of targets) s.bombs = Math.min(Config.bomb.max, s.bombs + 1);
+          prize = '  ·  ★ +1 FOGOS ESTELARES!';
+        }
         this.banner = {
           text: res.perfect ? 'PERFEITO!' : 'FIM DA FASE DE BÔNUS',
-          sub: `Acertos ${res.hits}/${res.total}   Melhor combo ${res.best}   Bônus +${res.bonus}`, t: 3.4,
+          sub: `Acertos ${res.hits}/${res.total} (${Math.round(pct * 100)}%)   Bônus +${res.bonus}${prize}`, t: 3.6,
         };
-        if (res.perfect) this.ev.emit('perfect');
+        if (res.perfect || prize) this.ev.emit('perfect');
         this.bg.speedMul = 1;
       });
       this.ev.on('waveCleared', () => { this.banner = { text: 'ONDA COMPLETA', t: 1.8 }; });
@@ -243,6 +253,7 @@ export class PlayScene {
     this.bg.update(dt);
     this.particles.update(dt);
     this.r.updateShake(dt);
+    this.screenFlash = Math.max(0, this.screenFlash - dt * 1.45);
     this.texts = this.texts.filter((t) => (t.life -= dt) > 0);
 
     for (const fx of this.bossFx) {
@@ -279,6 +290,7 @@ export class PlayScene {
       if (s.player.alive) {
         this.emitThrusters(dt, s);
         if (actions.missile) this.launchMissiles(s);
+        if (actions.bomb) this.launchBomb(s);
       } else if (!this.coop && this.swapT >= 0) {
         if ((this.swapT -= dt) < 0) { this.swapT = -1; this.switchPlayer(); break; }
       } else if (s.lives > 0 && (s.respawnT -= dt) <= 0) {
@@ -309,6 +321,7 @@ export class PlayScene {
     for (const s of active) this.updateLaser(dt, s);
     for (const b of this.bullets) b.update(dt, this.world);
     this.updateMissiles(dt);
+    this.updateBombs(dt);
 
     Collision.bulletsVsEnemies(this.bullets, this.enemies, (b, e, segIdx) => this.onEnemyHit(b, e, segIdx));
     this.bulletsVsCaptive();
@@ -317,6 +330,7 @@ export class PlayScene {
 
     this.bullets = this.bullets.filter((b) => !b.dead);
     this.missiles = this.missiles.filter((mi) => !mi.dead);
+    this.bombs = this.bombs.filter((bm) => !bm.dead);
     for (const e of this.enemies) if (e.dead && e.escaped) this.waves.stage?.onEscape();
     this.enemies = this.enemies.filter((e) => !e.dead);
 
@@ -527,6 +541,72 @@ export class PlayScene {
     }
   }
 
+  // ---------- Explosivo de Fogos Estelares (prêmio >79% na Fase de Bônus) ----------
+
+  launchBomb(ps = this.ps) {
+    const p = ps.player;
+    if (!p.alive || ps.bombs <= 0 || this.bombs.length > 0) return;
+    ps.bombs--;
+    this.bombs.push(new FireworkBomb(p.x, p.y - 36, this.world, ps.id));
+    ps.ctrl.rumble(0.2, 0.35, 160);
+    this.ev.emit('fireworkLaunch');
+  }
+
+  updateBombs(dt) {
+    for (const b of this.bombs) {
+      b.update(dt);
+      // rastro cintilante de fogos enquanto sobe lentamente
+      for (let i = 0; i < 2; i++) {
+        this.particles.spawn({
+          type: 'spark',
+          x: b.x + rand(-5, 5), y: b.y + rand(-5, 5),
+          vx: rand(-55, 55), vy: rand(40, 130),
+          life: rand(0.28, 0.55), drag: 2.0, gravity: 90, size: rand(1.6, 3.0),
+          color: Math.random() < 0.5 ? '#ffd34d' : '#ff2bd6',
+        });
+      }
+      if (b.exploded) this.detonateBomb(b);
+    }
+  }
+
+  detonateBomb(b) {
+    const cx = b.x, cy = b.y;
+    // ilumina e balança todo o ambiente
+    this.screenFlash = 1.0;
+    this.r.addShake(1.0);
+    this.game.pads?.rumbleAll(0.95, 1.0, 650);
+    this.ev.emit('fireworkBoom');
+
+    // ondas de choque concêntricas + chuva multicolorida de fogos de artifício
+    const colors = ['#ffffff', '#ffd34d', '#ff2bd6', '#33e6ff', '#7dff9a'];
+    [520, 400, 290, 180].forEach((rad, i) => this.particles.shockwave(cx, cy, rad, colors[i]));
+    this.particles.spawn({ type: 'glow', x: cx, y: cy, size: 220, grow: 260, life: 0.65, color: '#ffffff', alpha: 1 });
+    this.particles.spawn({ type: 'glow', x: cx, y: cy, size: 180, grow: 300, life: 0.85, color: '#ffd34d', alpha: 0.9 });
+    for (let i = 0; i < 85; i++) {
+      const a = rand(0, 6.2832), sp = rand(180, 920);
+      this.particles.spawn({
+        type: 'spark', x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+        life: rand(0.6, 1.35), drag: 1.7, gravity: 150, size: rand(2.0, 4.2),
+        color: colors[i % colors.length],
+      });
+    }
+
+    // limpa tiros inimigos + atinge todos os inimigos (50% da barra de vida dos Bosses!)
+    for (const bl of this.bullets) if (bl.owner === 'enemy') bl.dead = true;
+    const targets = [...this.enemies];
+    for (const e of targets) {
+      if (e.dead || !e.alive) continue;
+      if (e.isBoss) {
+        const raw = Math.ceil(e.maxHp * Config.bomb.bossHpPct);
+        const dmg = e.state === 'entering' ? raw * 4 : raw; // garante 50% reais mesmo entrando
+        this.damageEnemy(e, dmg, e.x, e.y, 0, b.pid);
+        this.addText(e.x, e.y - 40, `-${raw} HP (50%)`, '#ffd34d');
+      } else {
+        this.killEnemy(e, true, b.pid);
+      }
+    }
+  }
+
   // ---------- Mísseis teleguiados ----------
 
   onCommanderKill(e, ps) {
@@ -679,7 +759,7 @@ export class PlayScene {
     this.stopAllLasers();
     for (const e of this.enemies) if (e.beamOn) { e.beamOn = false; this.ev.emit('beamOff'); }
     this.ps.wave = Math.max(1, this.waves.state === 'active' ? this.waves.wave : this.waves.wave + 1);
-    this.enemies = []; this.bullets = []; this.missiles = [];
+    this.enemies = []; this.bullets = []; this.missiles = []; this.bombs = [];
     this.pstate.forEach((s) => { s.captive = null; });
     this.cur = this.swapTo;
     this.danger = null;
@@ -832,12 +912,23 @@ export class PlayScene {
     for (const s of this.activeStates()) s.captive?.render(ctx);
     for (const b of this.bullets) b.render(ctx, alpha);
     for (const m of this.missiles) m.render(ctx, alpha);
+    for (const bm of this.bombs) bm.render(ctx, alpha);
     for (const s of this.activeStates()) {
       for (const bm of s.player.laser.beams) LaserBeam.render(ctx, bm.x, bm.y0, bm.endY, bm.hit, this.time);
     }
     for (const s of this.activeStates()) s.player.render(ctx, alpha);
     this.particles.render(ctx);
     r.bloom();
+    if (this.screenFlash > 0.01) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(0.88, this.screenFlash * 0.85);
+      ctx.fillStyle = '#fff3d1';
+      ctx.fillRect(0, 0, r.canvas.width, r.canvas.height);
+      ctx.restore();
+      r.begin();
+    }
     this.renderUi(ctx);
   }
 
@@ -857,6 +948,7 @@ export class PlayScene {
         dual: s.player.dual,
         deviceShort: DEVICE_SHORT[s.ctrl.device] || 'KB+M',
         missiles: { pairs: s.pairs, progress: s.cmdKills % Config.missile.killsPerPair, t: this.time },
+        bombs: s.bombs,
         laser: boss ? { ammo: s.player.laser.ammo, active: s.player.laser.active } : null,
       }));
       this.hud.render(ctx, {
@@ -879,6 +971,7 @@ export class PlayScene {
         dual: ps.player.dual, lives: ps.lives, playerAlive: ps.player.alive, playerStyle: ps.player.style,
         deviceShort: DEVICE_SHORT[ps.ctrl.device] || 'KB+M',
         missiles: { pairs: ps.pairs, progress: ps.cmdKills % Config.missile.killsPerPair, t: this.time },
+        bombs: ps.bombs,
         autoFire: ps.ctrl.autoFire, fps: this.game.fps, muted: !!this.game.audio?.muted, mouse,
       });
     }

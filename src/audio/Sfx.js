@@ -28,6 +28,8 @@ export class Sfx {
     events.on('laserOff', () => this.laserBeamOff());
     events.on('ultimateAlert', () => this.ultimateAlert());
     events.on('ultimateRetreat', () => this.ultimateRetreat());
+    events.on('fireworkLaunch', () => this.fireworkLaunch());
+    events.on('fireworkBoom', () => this.fireworkBoom());
     this.hum = null;
     this.laserNode = null;
   }
@@ -234,6 +236,23 @@ export class Sfx {
     this.explosion(1.9);
     this.tone({ type: 'sawtooth', f0: 360, f1: 68, dur: 1.15, vol: 0.11, cutoff: 1600 });
     this.noise({ dur: 1.1, vol: 0.22, type: 'bandpass', f0: 1800, f1: 320, q: 1.6 });
+  }
+
+  // Assobio ascendente do foguete / explosivo subindo lentamente ao centro da tela.
+  fireworkLaunch() {
+    this.tone({ type: 'sine', f0: 360, f1: 1450, dur: 1.35, vol: 0.085 });
+    this.noise({ dur: 1.25, vol: 0.12, type: 'bandpass', f0: 1200, f1: 4200, q: 2.2 });
+  }
+
+  // Explosão colossal de fogos de artifício no centro da tela.
+  fireworkBoom() {
+    this.noise({ dur: 1.3, vol: 0.48, type: 'lowpass', f0: 2800, f1: 55, q: 0.7 });
+    this.tone({ type: 'sine', f0: 155, f1: 24, dur: 1.2, vol: 0.42 });
+    // estalos cintilantes de fogos de artifício
+    for (let i = 0; i < 6; i++) {
+      this.noise({ dur: 0.22, vol: 0.14, type: 'highpass', f0: 3200, f1: 9500, delay: 0.06 + i * 0.09 });
+      this.tone({ type: 'triangle', f0: 1200 + i * 180, f1: 450, dur: 0.16, vol: 0.05, delay: 0.06 + i * 0.09 });
+    }
   }
 
   playerHit() {

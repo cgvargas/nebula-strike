@@ -12,6 +12,7 @@ const emptyState = () => ({
   axisX: 0,
   fire: false,
   missile: false,
+  bomb: false,
   laser: false,
   autoFire: false,
   pause: false,
@@ -69,7 +70,8 @@ export class GamepadInput {
       this.states[i] = {
         axisX,
         fire: btn(0) || val(7) > 0.3,          // A ou RT
-        missile: btn(1) || btn(5) || btn(4),   // B, RB ou LB
+        missile: btn(1) || btn(5),             // B ou RB
+        bomb: btn(4),                          // LB: explosivo de fogos
         laser: btn(2) || val(6) > 0.3,         // X ou LT
         autoFire: btn(3),                      // Y
         pause: btn(9),                         // Start / Menu

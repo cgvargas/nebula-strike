@@ -167,44 +167,48 @@ export class Boss {
     ctx.ev.emit('enemyFire');
   }
 
-  // ---- Boss 2: VALKYRIE PRISM ----
+  // ---- Boss 2: VALKYRIE PRISM (equilibrado: espirais mais abertas, cortinas espaçadas e emissores alternados) ----
   _valkyrieAttack(dt, ctx) {
     const p2 = this.phase >= 2;
-    const durs = [4.0, 3.0, 2.4];
-    if (this.patT >= durs[this.pattern]) { this.pattern = (this.pattern + 1) % 3; this.patT = 0; this.fireCd = 0.25; }
-    this.spin += dt * (p2 ? 2.6 : 1.7);
+    const durs = [3.8, 3.2, 2.6];
+    if (this.patT >= durs[this.pattern]) {
+      this.pattern = (this.pattern + 1) % 3;
+      this.patT = 0;
+      this.fireCd = p2 ? 0.42 : 0.52;
+      return;
+    }
+    this.spin += dt * (p2 ? 2.0 : 1.35);
     if (this.fireCd > 0) return;
 
     if (this.pattern === 0) {
-      // espiral contínua (fase 2: espiral dupla contra-rotativa)
-      this.fireCd = p2 ? 0.1 : 0.12;
-      const arms = p2 ? 4 : 3;
+      // espiral mais aberta e legível
+      this.fireCd = p2 ? 0.16 : 0.21;
+      const arms = p2 ? 3 : 2;
       for (let i = 0; i < arms; i++) {
         const a = this.spin + i * (Math.PI * 2 / arms);
-        this.shoot(ctx, this.x + Math.cos(a) * 38, this.y + Math.sin(a) * 38, a, 320, i % 2 ? this.color : (p2 ? '#ff4d88' : '#33e6ff'));
+        this.shoot(ctx, this.x + Math.cos(a) * 38, this.y + Math.sin(a) * 38, a, 280, i % 2 ? this.color : (p2 ? '#ff4d88' : '#33e6ff'));
       }
       if (p2) {
-        for (let i = 0; i < 2; i++) {
-          const a = -this.spin * 1.15 + i * Math.PI;
-          this.shoot(ctx, this.x, this.y, a, 280, '#ffffff');
-        }
+        const a = -this.spin * 1.1;
+        this.shoot(ctx, this.x, this.y, a, 250, '#ffffff');
       }
     } else if (this.pattern === 1) {
-      // cortina contínua descendo com vão móvel
-      this.fireCd = p2 ? 0.34 : 0.42;
-      const n = p2 ? 8 : 6, gap = Math.floor(Math.sin(this.patT * 2.2) * 1.8 + n / 2);
+      // cortina descendo com vão claro e maior intervalo
+      this.fireCd = p2 ? 0.52 : 0.64;
+      const n = p2 ? 6 : 5, gap = Math.floor(Math.sin(this.patT * 2.0) * 1.4 + n / 2);
       for (let i = 0; i < n; i++) {
         if (i === gap) continue;
-        const a = Math.PI / 2 + (i - (n - 1) / 2) * 0.16;
-        this.shoot(ctx, this.x + (i - (n - 1) / 2) * 24, this.y + 42, a, 350);
+        const a = Math.PI / 2 + (i - (n - 1) / 2) * 0.18;
+        this.shoot(ctx, this.x + (i - (n - 1) / 2) * 28, this.y + 42, a, 310);
       }
     } else {
-      // disparo convergente dos emissores orbitais
-      this.fireCd = p2 ? 0.32 : 0.42;
-      for (let i = 0; i < 4; i++) {
+      // 2 emissores orbitais alternados por vez (em vez de 4 juntos)
+      this.fireCd = p2 ? 0.54 : 0.68;
+      this.seq = (this.seq + 1) % 2;
+      for (let i = this.seq; i < 4; i += 2) {
         const oa = this.time * (p2 ? 2.1 : 1.0) + i * Math.PI / 2;
         const ox = this.x + Math.cos(oa) * 84, oy = this.y + Math.sin(oa) * 84;
-        this.shoot(ctx, ox, oy, this.aim(ctx, ox, oy) + (i - 1.5) * 0.04, 420, i % 2 ? this.color : '#33e6ff');
+        this.shoot(ctx, ox, oy, this.aim(ctx, ox, oy), 360, i % 2 ? this.color : '#33e6ff');
       }
     }
     ctx.ev.emit('enemyFire');

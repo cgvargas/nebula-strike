@@ -23,6 +23,7 @@ export const Config = {
     down:  ['KeyS', 'ArrowDown'],
     fire:  ['Mouse0'],
     missile: ['Mouse2', 'KeyE'],    // botão direito (ou E): lança um par de mísseis
+    bomb: ['KeyQ'],                 // Q (ou LB no Xbox): lança o explosivo de fogos (prêmio >79% na Bônus)
     laser: ['Space'],               // barra de espaço (somente em Boss): feixe contínuo
     autoFire: ['KeyF'],   // alterna tiro automático
     pause: ['KeyP', 'Escape'],
@@ -67,6 +68,9 @@ export const Config = {
 
   // Fase de bônus: ondas 4, 9, 14 (logo após cada bloco de 3 ondas normais, antes do Boss)
   challenge: { firstWave: 4, interval: 5, points: 100, perfectBonus: 10000, clearDelay: 3.8 },
+
+  // Prêmio da Fase de Bônus (>79% de destruição): explosivo que sobe como fogos ao centro da tela e tira 50% do Boss.
+  bomb: { minAccuracy: 0.79, max: 3, bossHpPct: 0.5, riseSpeed: 310 },
 
   // Bosses: ondas 5 (Boss 1), 10 (Boss 2), 15 (Boss 3).
   boss: {

@@ -53,11 +53,13 @@ export class PlayerInput {
       if (this.pads?.wasPressed(pi, 'autoFire')) this.autoFire = !this.autoFire;
       return {
         missile: !!this.pads?.wasPressed(pi, 'missile'),
+        bomb: !!this.pads?.wasPressed(pi, 'bomb'),
       };
     }
     if (this.input.wasPressed('autoFire')) this.autoFire = !this.autoFire;
     return {
       missile: this.input.wasPressed('missile'),
+      bomb: this.input.wasPressed('bomb'),
     };
   }
 

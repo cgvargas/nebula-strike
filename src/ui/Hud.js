@@ -83,6 +83,15 @@ export class Hud {
     if (pct > 0.05 && hint) text(ctx, hint, x + w / 2, y - 8, { size: 11, weight: 700, color: '#8ff3ff', align: 'center', spacing: 2 });
   }
 
+  // Painel da Bomba Estelar (prêmio >79% na Fase de Bônus).
+  bombPanel(ctx, x, y, count, hint = 'Q') {
+    const w = 104, h = 60;
+    glassPanel(ctx, x, y, w, h, { tint: '#ff2bd6', strength: 1.25 });
+    text(ctx, 'FOGOS', x + w / 2, y + 21, { size: 11, weight: 800, color: '#ffd34d', align: 'center', spacing: 2 });
+    text(ctx, `★ ${count}`, x + w / 2, y + 48, { size: 22, weight: 800, color: '#ffffff', align: 'center', glow: 12, glowColor: '#ff2bd6' });
+    if (hint) text(ctx, hint, x + w / 2, y - 8, { size: 11, weight: 700, color: '#ffd34d', align: 'center', spacing: 2 });
+  }
+
   // Bloco compacto de status de um jogador no rodapé (usado no modo Co-op).
   coopPlayerBar(ctx, p, x, H, right = false) {
     const tint = p.style === 1 ? '#ff334b' : '#33e6ff';
@@ -91,8 +100,9 @@ export class Hud {
     const lw = Math.max(118, 28 + reserve * 36);
     const mw = 96;
     const lasW = p.laser ? 86 : 0;
+    const bmbW = p.bombs > 0 ? 74 : 0;
     const gap = 8;
-    const total = lw + gap + mw + (lasW ? gap + lasW : 0);
+    const total = lw + gap + mw + (lasW ? gap + lasW : 0) + (bmbW ? gap + bmbW : 0);
     const startX = right ? x - total : x;
     const y = H - 20 - 58;
 
@@ -125,6 +135,13 @@ export class Hud {
       ctx.fillStyle = pct > 0.15 ? '#33e6ff' : '#ff3d6e';
       ctx.fillRect(lx + 12, y + 32, (lasW - 24) * pct, 12);
       ctx.restore();
+    }
+
+    if (p.bombs > 0) {
+      const bx = mx + mw + (lasW ? gap + lasW : 0) + gap;
+      glassPanel(ctx, bx, y, bmbW, 58, { r: 14, tint: '#ff2bd6' });
+      text(ctx, p.deviceShort.startsWith('CTRL') ? 'LB' : 'Q', bx + bmbW / 2, y + 21, { size: 11, weight: 800, color: '#ffd34d', align: 'center', spacing: 1 });
+      text(ctx, `★ ${p.bombs}`, bx + bmbW / 2, y + 46, { size: 19, weight: 800, color: '#fff', align: 'center' });
     }
   }
 
@@ -308,7 +325,14 @@ export class Hud {
 
       const isPad = s.deviceShort && s.deviceShort.startsWith('CTRL');
       this.missilePanel(ctx, 20 + lw + 14, H - 20 - 60, s.missiles, isPad ? 'B / RB' : 'BOTÃO DIREITO');
-      if (s.laser) this.laserPanel(ctx, 20 + lw + 14 + 228 + 14, H - 20 - 60, s.laser, isPad ? 'X / LT' : 'ESPAÇO (SEGURE)');
+      let nextX = 20 + lw + 14 + 228 + 14;
+      if (s.laser) {
+        this.laserPanel(ctx, nextX, H - 20 - 60, s.laser, isPad ? 'X / LT' : 'ESPAÇO (SEGURE)');
+        nextX += 176 + 14;
+      }
+      if (s.bombs > 0) {
+        this.bombPanel(ctx, nextX, H - 20 - 60, s.bombs, isPad ? 'LB · FOGOS' : 'Q · FOGOS');
+      }
 
       const extra = s.boss ? (isPad ? '  ·  X/LT laser' : '  ·  ESPAÇO laser') : '';
       const hint = isPad

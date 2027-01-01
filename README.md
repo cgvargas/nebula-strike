@@ -10,8 +10,8 @@ python -m http.server 8000   # ou: npx serve
 Abra http://localhost:8000
 
 ## Controles (editáveis em `src/core/Config.js` e Configurações)
-- **Teclado + Mouse:** **A / D** (ou setas) mover · **Botão esquerdo** atirar · **Botão direito (ou E)** mísseis · **Espaço** laser contínuo (em Bosses) · **F** auto-fire · **P / Esc** pausar · **M** mudo
-- **Controle Xbox / XInput:** **Analógico esquerdo / D-Pad** mover · **A / RT** atirar · **B / RB / LB** mísseis · **X / LT** laser contínuo (em Bosses) · **Y** auto-fire · **Start** pausar · **View** mudo
+- **Teclado + Mouse:** **A / D** (ou setas) mover · **Botão esquerdo** atirar · **Botão direito (ou E)** mísseis · **Q** fogos estelares (prêmio >79% na Bônus) · **Espaço** laser contínuo (em Bosses) · **F** auto-fire · **P / Esc** pausar · **M** mudo
+- **Controle Xbox / XInput:** **Analógico esquerdo / D-Pad** mover · **A / RT** atirar · **B / RB** mísseis · **LB** fogos estelares · **X / LT** laser contínuo (em Bosses) · **Y** auto-fire · **Start** pausar · **View** mudo
 - **Modos:** **1 Jogador**, **2J Alternados** (um por vez) e **2J Co-op** (simultâneo: Teclado+Mouse + Controle Xbox, ou 2 controles!)
 - **Menu**: W/S ou setas navegam, Enter/Espaço confirmam. Configurações (jogadores 1/2, dificuldade, vidas, volume, bloom, tremor) ficam salvas.
 - **Sequência de ondas**: 3 ondas normais → Fase de Bônus (4) → **Boss 1** (5) → 3 normais → Bônus (9) → **Boss 2** (10) → 3 normais → Bônus (14) → **Boss 3** (15) → **Boss Ultimate** (16).
